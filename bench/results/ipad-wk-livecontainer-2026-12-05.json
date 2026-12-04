@@ -1,0 +1,77 @@
+{
+  "schema": "continuum-provisional-device-evidence-v1",
+  "source": "User-provided exported interruption JSON and screenshots; numeric results transcribed",
+  "device": "iPad Air 5 (M1), user-reported",
+  "host": "Continuum WK Lab via LiveContainer",
+  "dateLocal": "2026-12-05",
+  "baseInterruption": {
+    "serviceWorkerControlled": true,
+    "storageEstimate": {
+      "quota": 10307921511,
+      "usage": 8681394
+    },
+    "type": "fault",
+    "kind": "before",
+    "state": {
+      "epoch": 1,
+      "generation": 0,
+      "stage": 256,
+      "cursor": 3,
+      "sealed": true,
+      "root": null
+    },
+    "computed": 4
+  },
+  "baseResume": {
+    "state": {
+      "epoch": 2,
+      "generation": 0,
+      "stage": 256,
+      "cursor": 87,
+      "sealed": true,
+      "root": 0
+    },
+    "staged": 0,
+    "computed": 84,
+    "initial": 3,
+    "peakManagedBytes": 1314816,
+    "budgetBytes": 8388608,
+    "elapsedMs": 826,
+    "durability": "strict"
+  },
+  "baseVerification": {
+    "verified": 87,
+    "bytes": 5591040,
+    "generation": 0
+  },
+  "editResume": {
+    "state": {
+      "epoch": 4,
+      "generation": 1,
+      "stage": 1,
+      "cursor": 6,
+      "sealed": true,
+      "root": 1
+    },
+    "staged": 0,
+    "computed": 4,
+    "initial": 2,
+    "peakManagedBytes": 1314816,
+    "budgetBytes": 8388608,
+    "elapsedMs": 113,
+    "durability": "strict"
+  },
+  "editVerification": {
+    "verified": 87,
+    "bytes": 5591040,
+    "generation": 1
+  },
+  "limitations": [
+    "Screenshots and initial interruption trace support checkpoint resumption; exact full process termination sequence not independently instrumented",
+    "No initial edit interruption trace or old-root inspection supplied",
+    "ElapsedMs excludes app relaunch and separate oracle verification",
+    "Reservations are not total browser memory; quota is not free disk capacity",
+    "No repeated or equivalent competitor workload timings",
+    "Original preregistered protocol still missing"
+  ]
+}
