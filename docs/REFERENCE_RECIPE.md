@@ -1,24 +1,36 @@
-# Recoverable local artifact reference recipe
+# Using the corrected reference as a recovery recipe
 
-This is a feasibility reference, not a general-purpose SDK. It supports the fixed 2048 × 2048, signed 16-bit terrain fixture and exactly one controlled edit. It does not yet accept arbitrary user files or export a standalone artifact.
+This is a benchmark/reference, not a production API or package. The workload is fixed seeded 2048 × 2048 uint16, not arbitrary file processing.
 
-## Choose the smallest adequate existing approach
+- `bench/protocol-terrain.ts`: deterministic source, dependencies, tile reduction and byte layout.
+- `bench/protocol-store.ts`: transactional frontier and immutable tile records, epoch fencing and atomic logical root.
+- `bench/protocol-worker.ts`: one worker, bounded declared reservation, source identity and independent golden verification.
+- `bench/protocol_oracle.py`: independent scalar output oracle.
+- `demo/protocol/`: manual, guided and one-tap batch laboratory.
+- `tests/protocol-browser-test.py`, `tests/protocol-fault-matrix.py`, `tests/protocol-batch-test.py`: regression harnesses; see their corresponding Actions runs.
 
-- Raw Worker + IndexedDB: one origin and database, serial units, strict transaction durability requested. Stores tile payload and frontier together, fences stale writers by epoch and publishes a logical generation pointer only after validation. Demonstrated on Chromium and preliminary iPad Safari/WKWebView exercises.
-- Durably + SQLocal: named steps and SQLite BLOBs, idempotent payload keys across the payload/ack gap, logical publication row. Passed provisional Chromium recovery. Requires cross-origin isolation for this integration; physical offline recovery and equivalent writer fencing are not established.
-- Icechunk: native transactional snapshot integration passed. Browser custom storage callback failed in the tested version; no durable browser support claim.
+## Transferable invariants
 
-## Reuse the experiment
-Read bench/terrain.ts and bench/oracle.ts for exact deterministic fixture and independent oracle. Read bench/store.ts and bench/worker.ts for raw commit and recovery behavior. The tests/browser_test.py harness exercises transaction abort, before/after commit interruption, offline relaunch, stale writer and integrity failure. See bench/competitors/README.md for the real alternative integrations.
+1. Bind identity to inputs, encoding, operator and version. Reject unknown identities rather than reusing data.
+2. Admit memory before allocating declared work buffers. Release reservations on errors and success; distinguish reservations from real process footprint.
+3. Commit payload and recovery frontier together. Fence stale writers with a transactional ownership epoch.
+4. Keep the previous published root readable until the new generation is complete and verified. Keep committed records immutable.
+5. Verify persisted source and output bytes before trusting them; a self-consistent modified checksum is not sufficient for the fixed oracle.
+6. Reuse unchanged dependencies; replay only the uncommitted unit. Separate real OS process loss, explicit transaction abort and simulated cutpoints.
+7. Export a canonical stream in deterministic order and verify off-device. Report physical export memory/time separately.
 
-Run npm install --ignore-scripts, npm run build and node --test tests/kernel.test.mjs. Serve dist over localhost or HTTPS. For a clean Chromium test use Python 3.12, Playwright 1.57.0 and its Chromium installation, then python tests/browser_test.py. On a device preserve the same origin and website data.
+## Reproduce locally
 
-## Integration invariants
-- Bind a real workload to a sealed input identity and operator version before reuse; the fixed fixture only demonstrates a limited identity contract.
-- Choose deterministic work units and a conservative all-at-once reservation. Native/browser/library allocations are not covered by the reference ledger.
-- Keep immutable versioned payloads and a durable frontier; acknowledge only completed commits.
-- Keep a previously published artifact visible until every required new unit has committed and verified.
-- Fail explicitly on unsupported storage, lost identity, quota failure and corruption. Do not substitute a volatile store or delete an old root to hide a failure.
-- Add cleanup, streamed ingress/egress, independent workload evidence and host-specific tests before making a production claim.
+Use the repository's build commands and generate the independent golden JSON:
 
-The raw recipe is available for inspection and adaptation. No public package is justified by the current M0 evidence.
+```sh
+npm install --ignore-scripts
+npm run build
+python bench/protocol_oracle.py
+cp bench/results/protocol-oracle.json dist/protocol/oracle.json
+python -m http.server 8000 --directory dist
+```
+
+Open http://localhost:8000/protocol/ in a supported browser. The corrected lab can run Full batch tests in isolated databases; the native host's report export is through its Share trace bridge. Do not delete website data to resume existing work. For CI use the pinned browser installation and workflow commands. See [M0 closeout](planning/M0_CLOSEOUT.md) for limitations.
+
+Adapting this recipe requires a workload-specific identity, real dependency map, independent oracle, admission accounting including ingress/export, storage/eviction policy and host capability checks. No promise of general-purpose correctness or supported production platforms.

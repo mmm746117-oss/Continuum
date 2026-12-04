@@ -31,3 +31,5 @@
 - D-local-18: Complete original dossier obtained. Preserve preliminary fixture and traces; create distinct uint16/256²/three-level M0 protocol fixture and independent Python oracle. Seed/mixer/edit/stream header explicit implementation choices. Reconcile actual gate instead of retroactively qualifying provisional results. HOLD, no M1.
 
 - D-local-19: Corrected kernel and Python oracle passed CI. Separate corrected raw store and browser lab preserve prior namespace; verify golden per-tile hashes before publication and observe canonical stream via independent external reader. Track reservations with event trace; full instrumentation and physical parity pending. No SDK or flagship work.
+
+- D-local-20: Physical guided and batch WK evidence revalidated against independently generated direct-window outputs and replay arithmetic. End unchanged repeat testing. Retain original M0 HOLD; close out reference engineering and document usable recipe. Reopen investment only on actual missing evidence or explicit revised scope, not generic test success. See M0_CLOSEOUT.md.
