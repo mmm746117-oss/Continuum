@@ -1,0 +1,39 @@
+name: M0 corrected paired desktop benchmark
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/competitors/matched-protocol-test.py'
+      - '.github/workflows/matched-protocol.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: python bench/protocol_oracle.py && cp bench/results/protocol-oracle.json dist/protocol/oracle.json
+      - working-directory: bench/competitors
+        run: npm install --save-exact @coji/durably@0.17.0 kysely@0.29.9 sqlocal@0.18.0 vite@6.4.6 zod@4.6.7
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - working-directory: bench/competitors
+        run: |
+          npm run dev > matched-protocol-vite.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          python matched-protocol-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrected-paired-browser-timing
+          path: |
+            bench/competitors/matched-protocol-results.json
+            bench/competitors/matched-protocol-vite.log
+            bench/competitors/package-lock.json
