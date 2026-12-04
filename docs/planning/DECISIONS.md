@@ -29,3 +29,5 @@
 - D-local-17: Record passing transaction rejection/publication rollback evidence. End bounded engineering follow-up; retain HOLD because external gate inputs are absent. No quota success, formal M0 passage or M1 approval claimed.
 
 - D-local-18: Complete original dossier obtained. Preserve preliminary fixture and traces; create distinct uint16/256²/three-level M0 protocol fixture and independent Python oracle. Seed/mixer/edit/stream header explicit implementation choices. Reconcile actual gate instead of retroactively qualifying provisional results. HOLD, no M1.
+
+- D-local-19: Corrected kernel and Python oracle passed CI. Separate corrected raw store and browser lab preserve prior namespace; verify golden per-tile hashes before publication and observe canonical stream via independent external reader. Track reservations with event trace; full instrumentation and physical parity pending. No SDK or flagship work.

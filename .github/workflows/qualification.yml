@@ -32,6 +32,8 @@ jobs:
         with:
           name: m0-browser-evidence
           path: bench/results/
+      - run: python bench/protocol_oracle.py && cp bench/results/protocol-oracle.json dist/protocol/oracle.json
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_pages
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'workflow_dispatch' && inputs.deploy_pages
         with:
