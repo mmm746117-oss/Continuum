@@ -1,5 +1,5 @@
 """Actual Chromium IndexedDB + worker tests; not physical iPad evidence."""
-import json, os, pathlib, threading, tempfile, time, shutil
+import json, os, pathlib, threading, tempfile, time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from playwright.sync_api import sync_playwright
@@ -15,7 +15,7 @@ def equal(actual,expected):
     assert actual==expected,(actual,expected)
     return actual
 with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
-    executable=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+    executable=os.environ.get('CHROMIUM_PATH')
     launch={'headless':True,'args':['--no-sandbox']}
     if executable: launch['executable_path']=executable
     ctx=p.chromium.launch_persistent_context(profile,**launch); page=ctx.new_page();page.goto(url);page.wait_for_function('typeof window.execute === "function"')

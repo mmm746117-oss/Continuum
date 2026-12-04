@@ -5,3 +5,6 @@
 - D-local-03: Use TypeScript + static module worker + IndexedDB strict durability and transactional frontier, as directed by the master plan. Fence every transaction using an epoch; no attempt at general concurrent scheduling. Use immutable generation-specific keys and a single logical root. These are reference implementation choices, not a finalized public API.
 - D-local-04: Browser tests and competitor package installation blocked by the environment. Do not change the baseline, fabricate results, or downgrade durability to pass. Supply reproducible tests and retain gate as HOLD.
 - D-local-05: Keep qualification host, competitor adapters, large trial and production library pending. The exact WKWebView protocol must come from the original dossier. Existing plan remains authoritative.
+
+- D-local-06: CI runner compatibility fix: initial run 47405450466 failed at Playwright Chromium installation on Ubuntu 26.04. Pin Ubuntu 24.04, retain Playwright 1.57.0 and the full browser suite; use the managed browser by default for reproducibility. No benchmark or product architecture change.
+- D-local-07: Move internal planning and handoff documents to `docs/planning/` while keeping the original master plan bytes and history. Keep the root README focused on use and testing.

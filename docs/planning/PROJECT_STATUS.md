@@ -15,6 +15,10 @@ Status: **Narrow / M0 incomplete / HOLD.** The original Astra status file was no
 - Physical Safari and persistent WKWebView qualification not performed; no IPA. Named host/origin strategy and exact test steps need the original dossier. No adopter outreach.
 - Memory estimate is a cooperative reservation, not observed memory or independent instrumentation of browser internals. No real storage-full test, general input sealing, hard process termination test, real user-file ingress/egress, or orchestration line-count comparison.
 
+## GitHub CI follow-up (2026-12-05)
+- Initial GitHub Actions run [47405450466](https://github.com/mmm746117-oss/Continuum/actions/runs/47405450466): TypeScript build and all 4 kernel tests passed on Node 22.23.5. Playwright 1.57.0 installed, but Chromium dependency installation failed because `ubuntu-latest` resolved to Ubuntu 26.04, unsupported by that Playwright release. Browser tests were skipped; no new browser evidence.
+- Pin the CI runner to Ubuntu 24.04 and use the Playwright-managed Chromium unless an explicit `CHROMIUM_PATH` is supplied. The new run must pass; no test is skipped or relaxed. Planning documents now live in `docs/planning/` (the master plan is unchanged). M0 remains HOLD.
+
 ## Next implementation task (exact)
 1. Restore the complete original dossier beside this code, preserving originals and merging this supplement. Reconcile fixture tile sizes/formats, memory reservation and all benchmark details with BENCHMARKS and ROADMAP before collecting formal evidence.
 2. Run `npm run build`, `node --test tests/kernel.test.mjs`, and `python tests/browser_test.py` in GitHub Actions or an unrestricted development machine. Fix failures without weakening guarantees. Record machine-readable results.
