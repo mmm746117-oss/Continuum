@@ -14,3 +14,10 @@ Pair raw and Durably on the same Ubuntu runner and Chromium installation, two re
 
 ## Required before any M1 spend
 Restore the original complete dossier and exact counting rules, show an actual unresolved application-side integration burden on target physical hosts, and obtain evidence from independent maintainers with recurring costs. If an existing adapter is adequate, publish the recipe or stop. No candidate implementation, 512 MiB run or release is authorized on the current evidence. Do not continue unbounded upstream WASM debugging. Retain the failure and diagnostic as reproducible evidence; no upstream issue submitted.
+
+## Paired results (2026-12-05)
+All 12 trial assertions passed in [run 47411890385](https://github.com/mmm746117-oss/Continuum/actions/runs/47411890385). Median launch-to-verified seconds (raw / Durably): uninterrupted 2.711 / 18.674; base resume 1.333 / 16.034; edit resume 0.547 / 10.493. The observed ratios are about 6.9x, 12.0x, 19.2x respectively for the tested references, not a library or equivalent-durability speedup. Lease wait and internal verification differ; only two repetitions per scenario. Raw architecture remains promising for this workload, but it has more implementation lines than Durably. The product hypothesis has not been validated.
+
+Quota run 47412257929 failed to establish the fault: a reported one-byte origin quota did not prevent a successful edit. A bounded 32 MiB strict-IDB enforcement probe is now required before the quota recovery assertion. If the probe or target operation does not reject with a quota error, classify as inconclusive/failed, not passed. No physical storage exhaustion evidence.
+
+Decision remains HOLD. Prefer publishing the reference recipe or narrowly testing an adapter only after original missing preregistration and maintainer evidence are obtained. Do not proceed to a 512 MiB trial or product package on these timings alone.

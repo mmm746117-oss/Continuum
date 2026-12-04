@@ -1,0 +1,15 @@
+{
+  "run": 47412257929,
+  "outcome": "inconclusive quota fault; test failed",
+  "reportedUsage": 13885589,
+  "reportedQuotaBefore": 92936513126,
+  "reportedQuotaOverride": 1,
+  "overrideActive": true,
+  "observedEdit": {
+    "type": "done",
+    "generation": 1,
+    "root": 1,
+    "computed": 6
+  },
+  "interpretation": "CDP override alone did not establish an actual rejected IDB write; no storage-exhaustion recovery conclusion. Follow-up uses bounded enforcement probe and retains explicit failure if no actual rejection."
+}

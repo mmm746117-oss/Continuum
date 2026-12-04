@@ -1,0 +1,372 @@
+{
+  "scope": "Exploratory paired online Chromium timing; same runner, graceful restart; different durability/lease semantics",
+  "source": "Transcribed machine-readable trial records from GitHub Actions job log",
+  "run": 47411890385,
+  "job": 145317291620,
+  "commit": "418d7560b9a3a56a71bc4c3762bf7564dc6a4e8e",
+  "trials": [
+    {
+      "kind": "raw",
+      "generation": 0,
+      "scenario": "uninterrupted",
+      "trial": 0,
+      "launchToVerifiedMs": 3741.0805609999898,
+      "operationWallMs": 1392.469860999995,
+      "externalOracleMs": 235.07962899998347,
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 1,
+          "generation": 0,
+          "stage": 256,
+          "cursor": 87,
+          "sealed": true,
+          "root": 0
+        },
+        "staged": 256,
+        "computed": 87,
+        "initial": 0,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 1376.5,
+        "durability": "strict"
+      }
+    },
+    {
+      "kind": "raw",
+      "generation": 0,
+      "scenario": "resume-before",
+      "trial": 0,
+      "launchToVerifiedMs": 1328.854404000026,
+      "operationWallMs": 978.4036549999655,
+      "externalOracleMs": 214.77511800003413,
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 2,
+          "generation": 0,
+          "stage": 256,
+          "cursor": 87,
+          "sealed": true,
+          "root": 0
+        },
+        "staged": 0,
+        "computed": 84,
+        "initial": 3,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 958.5999999999767,
+        "durability": "strict"
+      }
+    },
+    {
+      "kind": "raw",
+      "generation": 1,
+      "scenario": "resume-before",
+      "trial": 0,
+      "launchToVerifiedMs": 544.5038530000375,
+      "operationWallMs": 175.4624640000202,
+      "externalOracleMs": 240.6123609999895,
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 4,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 6,
+          "sealed": true,
+          "root": 1
+        },
+        "staged": 0,
+        "computed": 4,
+        "initial": 2,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 156.59999999997672,
+        "durability": "strict"
+      }
+    },
+    {
+      "kind": "durably",
+      "generation": 0,
+      "scenario": "uninterrupted",
+      "trial": 0,
+      "launchToVerifiedMs": 18300.991114000113,
+      "operationWallMs": 17298.822739999992,
+      "externalOracleMs": 314.55709800002296,
+      "result": {
+        "pass": true,
+        "runId": "01M919KHBVRRM9EGE0Q14J4019",
+        "output": {
+          "generation": 0,
+          "verified": 87,
+          "bytes": 5591040
+        },
+        "root": 0,
+        "stats": {
+          "computed": 87,
+          "staged": 256,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 1314816
+        },
+        "elapsedMs": 17287.744999999995
+      }
+    },
+    {
+      "kind": "durably",
+      "generation": 0,
+      "scenario": "resume-before",
+      "trial": 0,
+      "launchToVerifiedMs": 15970.791951000025,
+      "operationWallMs": 15328.412973000013,
+      "externalOracleMs": 313.7323490000199,
+      "result": {
+        "pass": true,
+        "runId": "01M919M32XVY2YX44ANN9E3XYG",
+        "output": {
+          "generation": 0,
+          "verified": 87,
+          "bytes": 5591040
+        },
+        "root": 0,
+        "stats": {
+          "computed": 84,
+          "staged": 0,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 1314816
+        },
+        "elapsedMs": 15315.265000000014
+      }
+    },
+    {
+      "kind": "durably",
+      "generation": 1,
+      "scenario": "resume-before",
+      "trial": 0,
+      "launchToVerifiedMs": 10470.588454999983,
+      "operationWallMs": 9833.312180000008,
+      "externalOracleMs": 327.783672999999,
+      "result": {
+        "pass": true,
+        "runId": "01M919N0H0BN27XMSP3348M8GC",
+        "output": {
+          "generation": 1,
+          "verified": 87,
+          "bytes": 5591040
+        },
+        "root": 1,
+        "stats": {
+          "computed": 4,
+          "staged": 0,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 1314816
+        },
+        "elapsedMs": 9828.125
+      }
+    },
+    {
+      "kind": "durably",
+      "generation": 0,
+      "scenario": "uninterrupted",
+      "trial": 1,
+      "launchToVerifiedMs": 19047.910308000042,
+      "operationWallMs": 18233.72065000001,
+      "externalOracleMs": 317.2986929999979,
+      "result": {
+        "pass": true,
+        "runId": "01M919NBY3CAJ9F8NJXFCRCXHV",
+        "output": {
+          "generation": 0,
+          "verified": 87,
+          "bytes": 5591040
+        },
+        "root": 0,
+        "stats": {
+          "computed": 87,
+          "staged": 256,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 1314816
+        },
+        "elapsedMs": 18214.824999999953
+      }
+    },
+    {
+      "kind": "durably",
+      "generation": 0,
+      "scenario": "resume-before",
+      "trial": 1,
+      "launchToVerifiedMs": 16098.002734999909,
+      "operationWallMs": 15447.611923000068,
+      "externalOracleMs": 324.95403399991574,
+      "result": {
+        "pass": true,
+        "runId": "01M919NYJRNFJ02YQE2SJAAMN1",
+        "output": {
+          "generation": 0,
+          "verified": 87,
+          "bytes": 5591040
+        },
+        "root": 0,
+        "stats": {
+          "computed": 84,
+          "staged": 0,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 1314816
+        },
+        "elapsedMs": 15426.890000000014
+      }
+    },
+    {
+      "kind": "durably",
+      "generation": 1,
+      "scenario": "resume-before",
+      "trial": 1,
+      "launchToVerifiedMs": 10514.483236999922,
+      "operationWallMs": 9882.634510000004,
+      "externalOracleMs": 321.74591299997246,
+      "result": {
+        "pass": true,
+        "runId": "01M919PV39TS6RGEVKPE3VWG1B",
+        "output": {
+          "generation": 1,
+          "verified": 87,
+          "bytes": 5591040
+        },
+        "root": 1,
+        "stats": {
+          "computed": 4,
+          "staged": 0,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 1314816
+        },
+        "elapsedMs": 9861.05999999994
+      }
+    },
+    {
+      "kind": "raw",
+      "generation": 0,
+      "scenario": "uninterrupted",
+      "trial": 1,
+      "launchToVerifiedMs": 1680.9003530000837,
+      "operationWallMs": 1328.1767689999242,
+      "externalOracleMs": 214.23867300006805,
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 1,
+          "generation": 0,
+          "stage": 256,
+          "cursor": 87,
+          "sealed": true,
+          "root": 0
+        },
+        "staged": 256,
+        "computed": 87,
+        "initial": 0,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 1302.1999999999534,
+        "durability": "strict"
+      }
+    },
+    {
+      "kind": "raw",
+      "generation": 0,
+      "scenario": "resume-before",
+      "trial": 1,
+      "launchToVerifiedMs": 1337.7648320000617,
+      "operationWallMs": 955.4446570000437,
+      "externalOracleMs": 235.12180099999114,
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 2,
+          "generation": 0,
+          "stage": 256,
+          "cursor": 87,
+          "sealed": true,
+          "root": 0
+        },
+        "staged": 0,
+        "computed": 84,
+        "initial": 3,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 937.3000000000466,
+        "durability": "strict"
+      }
+    },
+    {
+      "kind": "raw",
+      "generation": 1,
+      "scenario": "resume-before",
+      "trial": 1,
+      "launchToVerifiedMs": 549.1757749999806,
+      "operationWallMs": 182.93781500005935,
+      "externalOracleMs": 236.66075599999203,
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 4,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 6,
+          "sealed": true,
+          "root": 1
+        },
+        "staged": 0,
+        "computed": 4,
+        "initial": 2,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 160.69999999995343,
+        "durability": "strict"
+      }
+    }
+  ],
+  "summary": {
+    "raw:uninterrupted:0": {
+      "n": 2,
+      "medianLaunchToVerifiedMs": 2710.9904570000367,
+      "medianOperationWallMs": 1360.3233149999596
+    },
+    "raw:resume-before:0": {
+      "n": 2,
+      "medianLaunchToVerifiedMs": 1333.3096180000439,
+      "medianOperationWallMs": 966.9241560000046
+    },
+    "raw:resume-before:1": {
+      "n": 2,
+      "medianLaunchToVerifiedMs": 546.839814000009,
+      "medianOperationWallMs": 179.20013950003977
+    },
+    "durably:uninterrupted:0": {
+      "n": 2,
+      "medianLaunchToVerifiedMs": 18674.450711000078,
+      "medianOperationWallMs": 17766.271695000003
+    },
+    "durably:resume-before:0": {
+      "n": 2,
+      "medianLaunchToVerifiedMs": 16034.397342999968,
+      "medianOperationWallMs": 15388.012448000041
+    },
+    "durably:resume-before:1": {
+      "n": 2,
+      "medianLaunchToVerifiedMs": 10492.535845999952,
+      "medianOperationWallMs": 9857.973345000006
+    }
+  },
+  "limitations": [
+    "Two trials per scenario",
+    "Raw IndexedDB strict transaction option and Durably SQLite/OPFS named-step leases differ",
+    "Durably includes lease waiting and internal independent verification",
+    "Uninterrupted timings include first browser startup and first source staging",
+    "No physical iPad comparative performance, total memory or formal candidate claim"
+  ]
+}

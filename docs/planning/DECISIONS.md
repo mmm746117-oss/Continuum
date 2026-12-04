@@ -21,3 +21,5 @@
 - D-local-13: Cap Icechunk browser debugging after reproducible custom callback failure independent of IndexedDB. Use same-runner exploratory timing of available browser references; do not claim equivalent durability or use incomplete source counts to pass investment gate. Remove unreliable standalone scanner token metric. No scope expansion.
 
 - D-local-14: Exercise an actual Chromium quota override rather than claiming disk-full behavior from simulated error text. Keep the old-root and restart oracle assertions. Document reusable reference recipe and neutral pilot questions; no outreach or evidence claimed. Avoid redundant competitor test triggers. No architecture or gate change.
+
+- D-local-15: Record all paired trials, separate exploratory speed ratios from the formal acceptance threshold. CDP quota metadata alone is insufficient evidence of enforcement; require observed IDB rejection with bounded filler and preserve failed/inconclusive results. No gate change.
