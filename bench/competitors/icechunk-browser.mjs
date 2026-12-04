@@ -4,6 +4,8 @@ import {openBackend} from './icechunk-idb.mjs';
 const assert=(condition,label)=>{if(!condition)throw Error(label)};
 const report=x=>{window.iceResult=x;document.querySelector('#result').textContent=JSON.stringify(x,null,2)};
 const phase=new URLSearchParams(location.search).get('phase')??'create';
+const callbacks={};let stage='direct IDB contract';
+const instrument=functions=>Object.fromEntries(Object.entries(functions).map(([name,fn])=>[name,async(...args)=>{const s=callbacks[name]??={entered:0,returned:0,failed:0};s.entered++;try{const r=await fn(...args);s.returned++;return r}catch(e){s.failed++;s.lastError=String(e);throw e}}]));
 try{
  const backend=await openBackend('icechunk-browser-contract-v1');
  const other=await openBackend('icechunk-browser-contract-v1');
@@ -22,8 +24,9 @@ try{
   assert((await a.deleteBatch({prefix:'test/',batch:[{id:'two',size:3}]})).deletedBytes===3,'delete');
  }
  backend.close();other.close();
+ stage='WASM custom repository';
  const local=await openBackend('icechunk-browser-repo-v1');
- const storage=await Storage.newCustom(local.callbacks);
+ const storage=await Storage.newCustom(instrument(local.callbacks));
  const repo=phase==='create'?await Repository.create(storage):await Repository.open(storage);
  if(phase==='create'){
   const s=await repo.writableSession('main'),root=zarr.root(s.store);
@@ -36,5 +39,5 @@ try{
  const loaded=await zarr.open(zarr.root(session.store).resolve('/minmax'),{kind:'array'});
  const data=Array.from((await zarr.get(loaded)).data);
  assert(String(data)==='-32768,32767,-3,10','snapshot oracle');
- local.close();report({pass:true,phase,data,crossOriginIsolated,storage:'strict IndexedDB custom backend'});
-}catch(e){report({pass:false,phase,error:String(e),stack:e?.stack})}
+ local.close();report({pass:true,phase,data,crossOriginIsolated,callbacks,storage:'strict IndexedDB custom backend'});
+}catch(e){report({pass:false,phase,stage,callbacks,error:String(e),stack:e?.stack})}

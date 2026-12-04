@@ -5,6 +5,7 @@ on:
     paths:
       - 'bench/competitors/icechunk-idb.mjs'
       - 'bench/competitors/icechunk-browser*'
+      - 'bench/competitors/icechunk-wasm-diagnostic*'
       - 'bench/competitors/vite.icechunk.config.mjs'
       - '.github/workflows/icechunk-browser.yml'
 permissions:
@@ -31,6 +32,7 @@ jobs:
         run: |
           npx vite --config vite.icechunk.config.mjs --host 127.0.0.1 --port 4174 --strictPort > icechunk-browser-vite.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
+          python icechunk-wasm-diagnostic.py
           python icechunk-browser-test.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -39,4 +41,5 @@ jobs:
           path: |
             bench/competitors/package-lock.json
             bench/competitors/icechunk-browser-results.json
+            bench/competitors/icechunk-wasm-diagnostic-results.json
             bench/competitors/icechunk-browser-vite.log

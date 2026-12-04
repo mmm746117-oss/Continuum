@@ -1,0 +1,29 @@
+name: M0 orchestration inventory
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/worker.ts'
+      - 'bench/store.ts'
+      - 'bench/competitors/audit-orchestration.mjs'
+      - 'bench/competitors/durably-terrain.mjs'
+      - 'bench/competitors/icechunk-terrain.mjs'
+      - 'bench/competitors/icechunk-idb.mjs'
+      - 'bench/competitors/terrain-common.mjs'
+      - '.github/workflows/orchestration-inventory.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - run: node bench/competitors/audit-orchestration.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orchestration-inventory
+          path: bench/results/orchestration-inventory.json
