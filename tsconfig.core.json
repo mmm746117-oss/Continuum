@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "lib": [
+      "ES2022",
+      "WebWorker"
+    ],
+    "outDir": "dist/core",
+    "rootDir": "core",
+    "declaration": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "core/*.ts"
+  ]
+}

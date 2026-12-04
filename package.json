@@ -1,1 +1,14 @@
-{"name":"continuum-m0-experiment","version":"0.0.1","private":true,"type":"module","scripts":{"build":"tsc && node scripts/build.mjs","test":"python tests/browser_test.py"},"devDependencies":{"typescript":"5.8.3"}}
+{
+  "name": "continuum-m0-experiment",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && tsc -p tsconfig.core.json && node scripts/build.mjs",
+    "test": "python tests/browser_test.py",
+    "build:core": "tsc -p tsconfig.core.json"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}

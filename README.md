@@ -2,9 +2,11 @@
 
 An experimental, offline-first reference for building recoverable local artifacts under a managed-memory budget.
 
-**M0 feasibility experiment · v0.0.1 · not a released library.**
+**Experimental Core E1 · initial implementation · not a released SDK.** The original M0 reference remains available; its formal qualification is on HOLD.
 
-The browser lab builds a deterministic terrain min/max pyramid, commits tile data and recovery progress together, resumes interrupted work, and verifies the completed output against an independent byte-exact oracle. A single source-tile edit affects six output tiles.
+[Core API and example](docs/CORE.md) · [Revised experimental roadmap](docs/planning/EXPERIMENTAL_ROADMAP.md)
+
+The browser lab builds a deterministic terrain min/max pyramid, commits tile data and recovery progress together, resumes interrupted work, and verifies the completed output against an independent byte-exact oracle. The original provisional fixture has six changed ancestors; the corrected small fixture has three.
 
 ## Run locally
 
@@ -40,8 +42,8 @@ The harness uses Playwright-managed Chromium by default. `CHROMIUM_PATH` is an o
 
 ## Status and limitations
 
-Node kernel tests and Chromium reference recovery passed; preliminary physical iPad Safari and LiveContainer WKWebView exercises demonstrated the fixed two-generation terrain fixture. Durably browser and native Icechunk terrain recovery also passed in CI. Icechunk's tested WASM custom storage integration is blocked. The exploratory paired browser benchmark favors the raw reference, but the alternatives have different durability and lease semantics. Managed memory refers to cooperative buffer reservations, not total browser memory. Strict IndexedDB durability is required and does not guarantee survival of storage eviction or every power loss. Real storage-exhaustion recovery remains unverified. Only the fixed two-generation terrain fixture is implemented.
+Node kernel tests and Chromium reference recovery passed; preliminary physical iPad Safari and LiveContainer WKWebView exercises demonstrated the fixed two-generation terrain fixture. Durably browser and native Icechunk terrain recovery also passed in CI. Icechunk's tested WASM custom storage integration is blocked. The exploratory paired browser benchmark favors the raw reference, but the alternatives have different durability and lease semantics. Managed memory refers to cooperative buffer reservations, not total browser memory. Strict IndexedDB durability is required and does not guarantee survival of storage eviction or every power loss. Real storage-exhaustion recovery remains unverified. The original reference remains fixed-fixture; the separate experimental Core accepts a bounded binary DAG. Its new test workflow is pending.
 
-**Investment decision: HOLD at M0.** See the [reference recipe](docs/REFERENCE_RECIPE.md) and [M0 evaluation](docs/planning/M0_EVALUATION.md). No standalone SDK or adoption claim.
+**Original investment decision: HOLD at M0.** Experimental Core development proceeds separately at the owner's direction. See the [reference recipe](docs/REFERENCE_RECIPE.md) and [M0 evaluation](docs/planning/M0_EVALUATION.md). No standalone SDK or adoption claim.
 
 See [developer notes](docs/planning/PROJECT_STATUS.md) and [test evidence](bench/results/) for the current feasibility gate. No production SDK or performance advantage is claimed.

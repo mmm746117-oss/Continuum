@@ -134,3 +134,6 @@ M0: 8 engineering days + 2 contingency days maximum, physical recovery in both p
 
 ## M0 closeout review
 Reopened original roadmap and benchmark definitions, checked full uploaded WK reports and independent direct-window NumPy oracle (1,113 batch hashes, guided hashes, 20 replay calculations, 1,198 guided ledger events matched). No additional device run. See `M0_CLOSEOUT.md` for explicit gate disposition and `../REFERENCE_RECIPE.md` for the retained reference/harness. HOLD original gate, no M1 spend or more repetitive device requests. New independent workload/maintainer evidence or explicit scope revision required before next investment.
+
+## Experimental Core E1
+Owner accepted the revised experimental direction. Added separate `core/` TypeScript DAG builder, transactional IndexedDB store, dependency fingerprints, checked source/payload identity, old-root publication, cancellation, pinned output visitor, declarations, documentation and 11 browser tests. Original M0 reference/qualification unchanged; CI pending. See `EXPERIMENTAL_ROADMAP.md`. No 512 MiB or public readiness claim.

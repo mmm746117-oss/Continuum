@@ -1,0 +1,41 @@
+name: Experimental Core API
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'core/**'
+      - 'tsconfig.core.json'
+      - 'package.json'
+      - 'tests/core-*'
+      - '.github/workflows/core.yml'
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'tsconfig.core.json'
+      - 'package.json'
+      - 'tests/core-*'
+      - '.github/workflows/core.yml'
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - run: python tests/core-browser-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-core-evidence
+          path: |
+            dist/core/
+            bench/results/core-browser.json
