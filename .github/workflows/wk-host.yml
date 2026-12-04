@@ -1,0 +1,22 @@
+name: WKWebView qualification host
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'device/wk-host/**'
+      - '.github/workflows/wk-host.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build arm64 iOS qualification host
+        run: bash device/wk-host/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ContinuumWK-0.0.1
+          path: device/wk-host/out/ContinuumWK-0.0.1.ipa
+          if-no-files-found: error

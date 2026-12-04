@@ -28,3 +28,10 @@ Status: **Narrow / M0 incomplete / HOLD.** The original Astra status file was no
 
 ## Unchanged gates (from accessible master plan and user's quoted decision)
 M0: 8 engineering days + 2 contingency days maximum, physical recovery in both primary contexts, demonstrable integration burden and plausible recurrent user cost. M1: at least 50% less workload-side orchestration against the best equivalent baseline; at most 25% slower cold completion, exact integrity, replay and selective repair, 32 MiB managed working set. The large trial's 853.25 MiB payload storage floor remains an explicit risk. No gate passed on the basis of the partial work here.
+
+## Device and CI follow-up (2026-12-05)
+- [CI run 47406077578](https://github.com/mmm746117-oss/Continuum/actions/runs/47406077578) passed build, kernel and Chromium browser test steps. Pages skipped for that push. User subsequently opened the deployed lab on iPad Safari.
+- User screenshots verify generation 0 and generation 1 (87 tiles, 5,591,040 bytes each), edit computed exactly 6 tiles, elapsed 127 ms, peak reserved 1,314,816 of 8,388,608 bytes, durability reported strict. Evidence transcription: `bench/results/ipad-safari-2026-12-05.json`. No original JSON traces or full fault sequence supplied; cold offline restart remains partial evidence.
+- Provisional persistent WKWebView qualification host added under `device/wk-host/`; uses a fixed HTTPS origin and default persistent data store. Build via separate CI workflow. Not device-verified; original named-host specification still missing.
+- Separate competitor preflight planned/added; not equivalent benchmarks. Durably needs COOP/COEP for SQLocal; Icechunk needs a verified local StorageBackend in browser. Do not treat native Icechunk smoke or volatile storage as a competitor passing the M0 gate.
+- Next: retrieve the full dossier; inspect CI host and dependency probe results; implement equivalent durable adapters and physical recovery protocol; retain HOLD. No 512 MiB run or product implementation authorized.

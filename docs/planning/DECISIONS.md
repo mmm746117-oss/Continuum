@@ -8,3 +8,6 @@
 
 - D-local-06: CI runner compatibility fix: initial run 47405450466 failed at Playwright Chromium installation on Ubuntu 26.04. Pin Ubuntu 24.04, retain Playwright 1.57.0 and the full browser suite; use the managed browser by default for reproducibility. No benchmark or product architecture change.
 - D-local-07: Move internal planning and handoff documents to `docs/planning/` while keeping the original master plan bytes and history. Keep the root README focused on use and testing.
+
+- D-local-08: Provisional qualification host uses WKWebsiteDataStore.default(), fixed deployed HTTPS origin, app-bound domain and no alternate cache/data fallback. This is a device test host only, not a production runtime. A host build is not proof of persistence; use actual cold relaunch tests. Original dossier may require reconciliation.
+- D-local-09: Preserve the existing reference qualification workflow. Competitor dependency probes are separate and explicitly not equal-durability or performance comparisons. Durably documents cross-origin isolation; Icechunk browser custom storage must honor conditional writes. No M0 gate change.

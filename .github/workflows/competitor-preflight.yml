@@ -1,0 +1,68 @@
+name: M0 competitor dependency preflight
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/competitors/**'
+      - '.github/workflows/competitor-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  durably:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bench/competitors
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve actual browser packages
+        run: |
+          npm install --save-exact @coji/durably kysely zod sqlocal vite@6
+          npm ls --depth=0 | tee resolved.txt
+      - run: pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Run real Durably preflight
+        run: |
+          npm run dev > vite.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          python browser_probe.py | tee durably-result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: durably-preflight
+          path: |
+            bench/competitors/package-lock.json
+            bench/competitors/resolved.txt
+            bench/competitors/vite.log
+            bench/competitors/durably-result.txt
+  icechunk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bench/competitors
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve actual native packages
+        run: |
+          npm install --save-exact @earthmover/icechunk@2.3.1 zarrita
+          npm ls --depth=0 | tee resolved.txt
+      - run: npm run icechunk | tee icechunk-result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: icechunk-preflight
+          path: |
+            bench/competitors/package-lock.json
+            bench/competitors/resolved.txt
+            bench/competitors/icechunk-result.txt

@@ -1,0 +1,9 @@
+{
+  "name": "continuum-competitor-preflight",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4174 --strictPort",
+    "icechunk": "node icechunk.mjs"
+  }
+}

@@ -1,3 +1,7 @@
 node_modules/
 __pycache__/
 *.pyc
+
+/device/wk-host/out/
+/bench/competitors/node_modules/
+/bench/competitors/dist/

@@ -1,0 +1,46 @@
+{
+  "schema": "continuum-provisional-device-evidence-v1",
+  "source": "User-provided screenshots; transcribed, not original trace export",
+  "device": "iPad Air 5 (M1), user-reported",
+  "host": "Safari, deployed GitHub Pages",
+  "dateLocal": "2026-12-05",
+  "base": {
+    "type": "done",
+    "verified": 87,
+    "bytes": 5591040,
+    "generation": 0,
+    "displayedPeakReservedBytes": 1314816,
+    "airplaneModeIconVisible": true
+  },
+  "edit": {
+    "type": "done",
+    "state": {
+      "format": "terrain-2048-t128-i16le-v1",
+      "epoch": 3,
+      "generation": 1,
+      "stage": 1,
+      "cursor": 6,
+      "sealed": true,
+      "root": 1
+    },
+    "staged": 1,
+    "computed": 6,
+    "initial": 0,
+    "peakManagedBytes": 1314816,
+    "budgetBytes": 8388608,
+    "elapsedMs": 127,
+    "durability": "strict"
+  },
+  "editedVerification": {
+    "type": "done",
+    "verified": 87,
+    "bytes": 5591040,
+    "generation": 1
+  },
+  "limitations": [
+    "Cold force-close and resumed initial cursor not shown in supplied screenshots",
+    "Exact OS/browser version, quota and raw traces not supplied",
+    "Reservation is not measured total browser memory",
+    "One timing observation; no comparative benchmark"
+  ]
+}
