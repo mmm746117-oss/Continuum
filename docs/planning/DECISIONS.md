@@ -25,3 +25,5 @@
 - D-local-15: Record all paired trials, separate exploratory speed ratios from the formal acceptance threshold. CDP quota metadata alone is insufficient evidence of enforcement; require observed IDB rejection with bounded filler and preserve failed/inconclusive results. No gate change.
 
 - D-local-16: Bound quota fault investigation to two failed diagnostics. Retain manual execution and honest failure evidence. A separate transaction-rejection and publication-abort test checks rollback without pretending disk exhaustion. Hold at M0; stop speculative scope expansion until external gate inputs exist.
+
+- D-local-17: Record passing transaction rejection/publication rollback evidence. End bounded engineering follow-up; retain HOLD because external gate inputs are absent. No quota success, formal M0 passage or M1 approval claimed.

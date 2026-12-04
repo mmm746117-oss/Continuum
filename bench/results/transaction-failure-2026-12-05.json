@@ -1,0 +1,162 @@
+{
+  "run": 47413192413,
+  "job": 145321901723,
+  "commit": "fbb0ba8218902f4af8d008203f78b96a1e1c5f18",
+  "scope": "Chromium strict IDB duplicate-key rejection and deliberately aborted publication; not storage quota or physical disk exhaustion",
+  "pass": true,
+  "checks": [
+    {
+      "label": "base",
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 1,
+          "generation": 0,
+          "stage": 256,
+          "cursor": 87,
+          "sealed": true,
+          "root": 0
+        },
+        "staged": 256,
+        "computed": 87,
+        "initial": 0,
+        "peakManagedBytes": 1314816,
+        "budgetBytes": 8388608,
+        "elapsedMs": 1298.1999999999825,
+        "durability": "strict"
+      }
+    },
+    {
+      "label": "base verified",
+      "result": {
+        "type": "done",
+        "verified": 87,
+        "bytes": 5591040,
+        "generation": 0
+      }
+    },
+    {
+      "label": "edit interrupted",
+      "result": {
+        "type": "fault",
+        "kind": "before",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 2,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 2,
+          "sealed": true,
+          "root": 0
+        },
+        "computed": 3
+      }
+    },
+    {
+      "label": "duplicate key commit rejection",
+      "result": {
+        "error": {
+          "name": "ConstraintError",
+          "message": "ConstraintError: Key already exists in the object store."
+        },
+        "unchangedState": true,
+        "unchangedTile": true,
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 2,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 2,
+          "sealed": true,
+          "root": 0
+        }
+      }
+    },
+    {
+      "label": "old root after rejection",
+      "result": {
+        "type": "done",
+        "verified": 87,
+        "bytes": 5591040,
+        "generation": 0
+      }
+    },
+    {
+      "label": "all edit tiles committed but unpublished",
+      "result": {
+        "type": "fault",
+        "kind": "after",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 3,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 6,
+          "sealed": true,
+          "root": 0
+        },
+        "computed": 4
+      }
+    },
+    {
+      "label": "publication rollback",
+      "result": {
+        "error": {
+          "name": "Error",
+          "message": "Error: transaction aborted"
+        },
+        "unchangedState": true,
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 3,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 6,
+          "sealed": true,
+          "root": 0
+        }
+      }
+    },
+    {
+      "label": "old root after publication rollback",
+      "result": {
+        "type": "done",
+        "verified": 87,
+        "bytes": 5591040,
+        "generation": 0
+      }
+    },
+    {
+      "label": "restart publishes already committed edit",
+      "result": {
+        "type": "done",
+        "state": {
+          "format": "terrain-2048-t128-i16le-v1",
+          "epoch": 4,
+          "generation": 1,
+          "stage": 1,
+          "cursor": 6,
+          "sealed": true,
+          "root": 1
+        },
+        "staged": 0,
+        "computed": 0,
+        "initial": 6,
+        "peakManagedBytes": 200704,
+        "budgetBytes": 8388608,
+        "elapsedMs": 120.79999999998836,
+        "durability": "strict"
+      }
+    },
+    {
+      "label": "edited root verified",
+      "result": {
+        "type": "done",
+        "verified": 87,
+        "bytes": 5591040,
+        "generation": 1
+      }
+    }
+  ]
+}
