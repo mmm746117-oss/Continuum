@@ -1,5 +1,5 @@
 import {source,outputs,editOutputs,affected,fixture,children,reduce,key,storageKey,hash,byteSize,SEED,SIZE,TILE,LEVELS,type Coord} from './protocol-terrain.js';
-import {open,claim,getState,getTile,commit,type State} from './protocol-store.js';
+import {open,claim,getState,getTile,commit,FORMAT,type State} from './protocol-store.js';
 const ctx=self as DedicatedWorkerGlobalScope;
 type Golden={key:string,bytes:number,sha256:string};
 type Oracle={format:string,size:number,tile:number,levels:number,seed:number,sourceTiles:Golden[],generations:{generation:number,tiles:Golden[],streamSha256:string,payloadBytes:number}[],changed:string[]};
@@ -35,6 +35,7 @@ ctx.onmessage=async e=>{
  if(action==='inspect'){say('done',{state:await getState(db)});return}
  const o=await oracle();ledger=new Ledger(budgetMiB*1048576);
  const state=await getState(db);
+ if(state&&state.format!==FORMAT)throw Error('input/operator identity mismatch');
  if(action==='verify'||action==='read'){
   if(state?.root==null)throw Error('no published root');
   const g=state.root;
@@ -61,7 +62,11 @@ ctx.onmessage=async e=>{
    if(s.generation===1&&affected(c)&&await hash(fixture(c,true))!==t.digest)throw Error('edited source identity mismatch');
   }finally{release()}
  }
- if(s.root===s.generation){say('done',detail());return}
+ if(s.root===s.generation){
+  // A repeated build cannot acknowledge a corrupt already-published artifact.
+  for(const c of outputs){const release=ledger.reserve(byteSize(c)*3+4096,'repeat-verify');try{await checked(db,s.generation,c,ref(o,s.generation,c))}finally{release()}}
+  say('done',detail());return
+ }
  while(!s.sealed){
   if(s.stage===inputs.length){const next={...s,sealed:true};await commit(db,s,next);s=next;committed();break}
   const c=inputs[s.stage],release=ledger.reserve(4*byteSize(c)+4096,'stage');

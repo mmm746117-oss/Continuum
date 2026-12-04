@@ -1,0 +1,35 @@
+name: M0 corrected desktop fault matrix
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/protocol-*.ts'
+      - 'bench/protocol_oracle.py'
+      - 'demo/protocol/**'
+      - 'tests/protocol-fault-matrix.py'
+      - '.github/workflows/protocol-fault-matrix.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: python bench/protocol_oracle.py && cp bench/results/protocol-oracle.json dist/protocol/oracle.json
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - run: python tests/protocol-fault-matrix.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: protocol-fault-matrix-evidence
+          path: |
+            bench/results/protocol-oracle.json
+            bench/results/protocol-fault-matrix.json

@@ -1,6 +1,6 @@
 export type State={format:string,epoch:number,generation:number,stage:number,cursor:number,sealed:boolean,root:number|null};
 export type Tile={bytes:Uint8Array,digest:string};
-const FORMAT='terrain-2048-t256-u16le-v1:seed-4d304d31:edit-777-1201:operator-v1';
+export const FORMAT='terrain-2048-t256-u16le-v1:seed-4d304d31:edit-777-1201:operator-v1';
 export function req<T>(r:IDBRequest<T>):Promise<T>{return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
 function done(t:IDBTransaction){return new Promise<void>((ok,no)=>{t.oncomplete=()=>ok();t.onabort=()=>no(t.error??Error('transaction aborted'));t.onerror=()=>{};});}
 export async function open(name:string){const r=indexedDB.open(name,1);r.onupgradeneeded=()=>{r.result.createObjectStore('meta');r.result.createObjectStore('tiles');};return req(r);}
