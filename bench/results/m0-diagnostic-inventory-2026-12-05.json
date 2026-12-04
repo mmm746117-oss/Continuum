@@ -1,0 +1,44 @@
+{
+  "scope": "preliminary diagnostics and source inventory; not investment gate evidence",
+  "icechunk": {
+    "run": 47411473447,
+    "builtinVolatile": "pass",
+    "customVolatile": "fail",
+    "customPersistent": "fail",
+    "directIdbContract": "pass (execution reached WASM stage)",
+    "customFailure": "JS putObject call failed: GenericFailure, Receive value from threadsafe function sender failed",
+    "callbackCounts": {
+      "canWrite": {
+        "entered": 3,
+        "returned": 3,
+        "failed": 0
+      },
+      "listObjects": {
+        "entered": 1,
+        "returned": 1,
+        "failed": 0
+      },
+      "putObject": {
+        "entered": 0
+      }
+    },
+    "pageErrors": [
+      "unreachable",
+      "unreachable"
+    ]
+  },
+  "inventory": {
+    "run": 47411473201,
+    "normalizedImplementationLines": {
+      "raw": 199,
+      "durably": 139,
+      "icechunkNative": 140,
+      "icechunkBrowserBackendOnly": 132
+    },
+    "limitations": [
+      "Counts exclude shared fixture, oracle, UI, harness, dependencies; not equivalent implementations",
+      "Historical scanner token counts discarded: standalone lexical scanner mishandles template literal substitutions",
+      "No standalone candidate; no 50% advantage measured"
+    ]
+  }
+}

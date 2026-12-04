@@ -17,3 +17,5 @@
 - D-local-11: Both competitor terrain jobs have passing preliminary evidence; prioritize browser Icechunk custom backend rather than creating a new product. Strict IndexedDB object CAS and immutable payloads are provisional backend choices. Native and browser timings cannot establish a speed ranking. No M0 gate change.
 
 - D-local-12: Do not rewrite the validated native terrain runner until Icechunk WASM custom persistent storage passes. Isolate failure using built-in memory, custom volatile callback, and instrumented strict IDB controls. Add source inventory without inventing Astra's formal counting rules. Keep any diagnostic failure visible; no volatile fallback as a durable competitor.
+
+- D-local-13: Cap Icechunk browser debugging after reproducible custom callback failure independent of IndexedDB. Use same-runner exploratory timing of available browser references; do not claim equivalent durability or use incomplete source counts to pass investment gate. Remove unreliable standalone scanner token metric. No scope expansion.
