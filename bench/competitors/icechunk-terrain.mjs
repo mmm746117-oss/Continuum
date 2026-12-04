@@ -17,7 +17,7 @@ const view=async()=>zarr.root((await repo.readonlySession({branch})).store);
 const array=(root,n)=>zarr.open(root.resolve(n),{kind:'array'});
 const set1=async(arr,values)=>zarr.set(arr,null,{data:values,shape:[values.length],stride:[1]});
 const state=async root=>Array.from((await zarr.get(await array(root,'/frontier'))).data);
-const create=async(root,n,shape,chunks,type)=>zarr.create(root.resolve(n),{shape,chunk_shape:chunks,data_type:type});
+const create=async(root,n,shape,chunks,type)=>zarr.create(root.resolve(n),{shape,chunkShape:chunks,dtype:type});
 function decode(k){const [gen,level,x,y]=k.split(/[:/]/).map(Number);const cs=coords(level);return{gen,level,i:cs.findIndex(c=>c.x===x&&c.y===y),n:size(cs[0])}}
 async function read(root,k){
  const {gen,level,i,n}=decode(k);

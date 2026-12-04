@@ -3,7 +3,12 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'bench/competitors/**'
+      - 'bench/competitors/durably.js'
+      - 'bench/competitors/icechunk.mjs'
+      - 'bench/competitors/browser_probe.py'
+      - 'bench/competitors/index.html'
+      - 'bench/competitors/package.json'
+      - 'bench/competitors/vite.config.js'
       - '.github/workflows/competitor-preflight.yml'
 permissions:
   contents: read
@@ -24,7 +29,7 @@ jobs:
           python-version: '3.12'
       - name: Resolve actual browser packages
         run: |
-          npm install --save-exact @coji/durably kysely zod sqlocal vite@6
+          npm install --save-exact @coji/durably@0.17.0 kysely@0.29.9 zod@4.6.7 sqlocal@0.18.0 vite@6.4.6
           npm ls --depth=0 | tee resolved.txt
       - run: pip install playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
@@ -55,7 +60,7 @@ jobs:
           node-version: '22'
       - name: Resolve actual native packages
         run: |
-          npm install --save-exact @earthmover/icechunk@2.3.1 zarrita
+          npm install --save-exact @earthmover/icechunk@2.3.1 zarrita@0.7.7
           npm ls --depth=0 | tee resolved.txt
       - run: npm run icechunk | tee icechunk-result.txt
       - uses: actions/upload-artifact@v4

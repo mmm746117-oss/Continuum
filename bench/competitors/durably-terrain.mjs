@@ -74,9 +74,11 @@ try{
    try{
      // Discover the run by deterministic identity; avoid treating localStorage as a recovery cursor.
      const existing=(await durably.getRuns({jobName:'terrain-v1',limit:10})).find(r=>r.input?.generation===g);
-     const run=existing??await durably.jobs.terrain.trigger({generation:g,budget},{idempotencyKey:'terrain-v1-'+g});
-     const completed=await durably.waitForRun(run.id,{timeout:180000});
-     report({pass:true,runId:run.id,output:completed.output,root:await root(),stats:{...stats},elapsedMs:performance.now()-start});
+     const triggered=existing?null:await durably.jobs.terrain.trigger({generation:g,budget},{idempotencyKey:'terrain-v1-'+g});
+     const runId=existing?.id??triggered?.runId??triggered?.id;
+     if(typeof runId!=='string'||!runId)throw Error('missing durable run ID');
+     const completed=await durably.waitForRun(runId,{timeout:180000});
+     report({pass:true,runId,output:completed.output,root:await root(),stats:{...stats},elapsedMs:performance.now()-start});
    }catch(error){report({pass:false,error:String(error),stats:{...stats}})}
  };
  window.terrainReady=true;

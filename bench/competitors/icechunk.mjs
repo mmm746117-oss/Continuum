@@ -12,7 +12,7 @@ try {
  const session=await repo.writableSession('main');
  const root=zarr.root(session.store);
  await zarr.create(root);
- const array=await zarr.create(root.resolve('/minmax'),{shape:[4],chunk_shape:[4],data_type:'int16'});
+ const array=await zarr.create(root.resolve('/minmax'),{shape:[4],chunkShape:[4],dtype:'int16'});
  await zarr.set(array,null,{data:new Int16Array([-32768,32767,-3,10]),shape:[4],stride:[1]});
  const snapshot=await session.commit('Preflight values');
  const reopened=await Repository.open(await Storage.newLocalFilesystem(path));
