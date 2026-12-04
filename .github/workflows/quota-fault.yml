@@ -1,12 +1,7 @@
 name: M0 quota fault exercise
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'bench/store.ts'
-      - 'bench/worker.ts'
-      - 'tests/quota_test.py'
-      - '.github/workflows/quota-fault.yml'
+  # Manual diagnostic only: CDP override did not enforce IDB writes on this runner.
 permissions:
   contents: read
 jobs:

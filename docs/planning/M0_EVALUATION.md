@@ -21,3 +21,8 @@ All 12 trial assertions passed in [run 47411890385](https://github.com/mmm746117
 Quota run 47412257929 failed to establish the fault: a reported one-byte origin quota did not prevent a successful edit. A bounded 32 MiB strict-IDB enforcement probe is now required before the quota recovery assertion. If the probe or target operation does not reject with a quota error, classify as inconclusive/failed, not passed. No physical storage exhaustion evidence.
 
 Decision remains HOLD. Prefer publishing the reference recipe or narrowly testing an adapter only after original missing preregistration and maintainer evidence are obtained. Do not proceed to a 512 MiB trial or product package on these timings alone.
+
+## Bounded closeout
+The second quota diagnostic [47412662873](https://github.com/mmm746117-oss/Continuum/actions/runs/47412662873) accepted 32 MiB of strict IDB writes despite an active one-byte reported quota. No actual quota failure was induced. Preserve both failed diagnostics. Switch the quota workflow to manual-only; do not spend more resources filling runners. A distinct automated transaction rejection and publication-abort exercise is added, but it must not be labeled quota qualification. Core reference code remains unchanged.
+
+Recommendation: retain the tested reference and stop adding speculative implementation until the original dossier and independent adopter evidence are available. Current evidence makes a focused adapter worth discussing, but does not authorize M1. A practical next user action is to export the original planning dossier and identify two independent maintainers with relevant local artifact workloads. No 512 MiB trial, SDK, npm release or additional repetitive iPad exercises on the current evidence.

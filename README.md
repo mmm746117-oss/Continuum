@@ -40,6 +40,8 @@ The harness uses Playwright-managed Chromium by default. `CHROMIUM_PATH` is an o
 
 ## Status and limitations
 
-The initial Node kernel tests and GitHub TypeScript build passed. Browser recovery and physical device qualification are not yet verified. Managed memory refers to cooperative buffer reservations, not total browser memory. Strict IndexedDB durability is required and does not guarantee survival of storage eviction or every power loss. Only the fixed two-generation terrain fixture is implemented. The comparative Durably and Icechunk integrations remain pending.
+Node kernel tests and Chromium reference recovery passed; preliminary physical iPad Safari and LiveContainer WKWebView exercises demonstrated the fixed two-generation terrain fixture. Durably browser and native Icechunk terrain recovery also passed in CI. Icechunk's tested WASM custom storage integration is blocked. The exploratory paired browser benchmark favors the raw reference, but the alternatives have different durability and lease semantics. Managed memory refers to cooperative buffer reservations, not total browser memory. Strict IndexedDB durability is required and does not guarantee survival of storage eviction or every power loss. Real storage-exhaustion recovery remains unverified. Only the fixed two-generation terrain fixture is implemented.
+
+**Investment decision: HOLD at M0.** See the [reference recipe](docs/REFERENCE_RECIPE.md) and [M0 evaluation](docs/planning/M0_EVALUATION.md). No standalone SDK or adoption claim.
 
 See [developer notes](docs/planning/PROJECT_STATUS.md) and [test evidence](bench/results/) for the current feasibility gate. No production SDK or performance advantage is claimed.

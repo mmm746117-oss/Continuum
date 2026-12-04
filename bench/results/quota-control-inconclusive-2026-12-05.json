@@ -1,0 +1,12 @@
+{
+  "run": 47412662873,
+  "outcome": "inconclusive; failed assertion retained",
+  "reportedUsage": 22074998,
+  "reportedQuotaOverride": 1,
+  "overrideActive": true,
+  "control": {
+    "rejected": false,
+    "committed": 33554432
+  },
+  "interpretation": "Even 32 MiB of additional strict IndexedDB writes were accepted. Actual quota rejection not established; no target edit attempted. Stop this bounded approach. Manual diagnostic retained; distinct transaction-failure test is not a substitute for quota evidence."
+}
