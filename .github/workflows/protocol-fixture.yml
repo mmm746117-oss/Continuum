@@ -1,0 +1,31 @@
+name: M0 protocol-aligned fixture and oracle
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/protocol-terrain.ts'
+      - 'bench/protocol_oracle.py'
+      - 'tests/protocol-kernel.test.mjs'
+      - '.github/workflows/protocol-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: python bench/protocol_oracle.py
+      - run: node --test tests/protocol-kernel.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m0-protocol-oracle
+          path: bench/results/protocol-oracle.json

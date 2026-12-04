@@ -27,3 +27,5 @@
 - D-local-16: Bound quota fault investigation to two failed diagnostics. Retain manual execution and honest failure evidence. A separate transaction-rejection and publication-abort test checks rollback without pretending disk exhaustion. Hold at M0; stop speculative scope expansion until external gate inputs exist.
 
 - D-local-17: Record passing transaction rejection/publication rollback evidence. End bounded engineering follow-up; retain HOLD because external gate inputs are absent. No quota success, formal M0 passage or M1 approval claimed.
+
+- D-local-18: Complete original dossier obtained. Preserve preliminary fixture and traces; create distinct uint16/256²/three-level M0 protocol fixture and independent Python oracle. Seed/mixer/edit/stream header explicit implementation choices. Reconcile actual gate instead of retroactively qualifying provisional results. HOLD, no M1.
