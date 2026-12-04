@@ -3,7 +3,13 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'bench/competitors/**'
+      - 'bench/terrain.ts'
+      - 'bench/oracle.ts'
+      - 'bench/competitors/terrain-common.mjs'
+      - 'bench/competitors/durably-terrain*'
+      - 'bench/competitors/icechunk-terrain*'
+      - 'bench/competitors/vite.config.js'
+      - 'bench/competitors/package.json'
       - '.github/workflows/competitor-terrain.yml'
 permissions:
   contents: read

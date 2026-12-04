@@ -19,3 +19,5 @@
 - D-local-12: Do not rewrite the validated native terrain runner until Icechunk WASM custom persistent storage passes. Isolate failure using built-in memory, custom volatile callback, and instrumented strict IDB controls. Add source inventory without inventing Astra's formal counting rules. Keep any diagnostic failure visible; no volatile fallback as a durable competitor.
 
 - D-local-13: Cap Icechunk browser debugging after reproducible custom callback failure independent of IndexedDB. Use same-runner exploratory timing of available browser references; do not claim equivalent durability or use incomplete source counts to pass investment gate. Remove unreliable standalone scanner token metric. No scope expansion.
+
+- D-local-14: Exercise an actual Chromium quota override rather than claiming disk-full behavior from simulated error text. Keep the old-root and restart oracle assertions. Document reusable reference recipe and neutral pilot questions; no outreach or evidence claimed. Avoid redundant competitor test triggers. No architecture or gate change.

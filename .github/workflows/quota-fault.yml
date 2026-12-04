@@ -1,0 +1,31 @@
+name: M0 quota fault exercise
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/store.ts'
+      - 'bench/worker.ts'
+      - 'tests/quota_test.py'
+      - '.github/workflows/quota-fault.yml'
+permissions:
+  contents: read
+jobs:
+  quota:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - run: python tests/quota_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quota-fault-evidence
+          path: bench/results/quota-chromium.json
