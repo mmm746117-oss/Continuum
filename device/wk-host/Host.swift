@@ -14,7 +14,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate {
-    private let origin = URL(string: "https://mmm746117-oss.github.io/Continuum/protocol/")!
+    private let origin = URL(string: "https://mmm746117-oss.github.io/Continuum/protocol/index.html")!
     private var web: WKWebView!
     private let status = UILabel()
 
@@ -58,6 +58,7 @@ final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate
     @objc private func shareTrace() {
         let script = """
         (async () => {
+          if (typeof window.collectGuidedEvidence === 'function') { const guided = window.collectGuidedEvidence(); if(guided) return JSON.stringify(guided,null,2); }
           if (typeof window.collectProtocolEvidence === 'function') return JSON.stringify(await window.collectProtocolEvidence(),null,2);
           const trace = JSON.parse(document.getElementById('log').textContent);
           const estimate = navigator.storage?.estimate ? await navigator.storage.estimate().catch(() => null) : null;

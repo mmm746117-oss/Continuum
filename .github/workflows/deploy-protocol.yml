@@ -26,11 +26,14 @@ jobs:
       - run: node --test tests/kernel.test.mjs tests/protocol-kernel.test.mjs
       - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
       - run: python tests/protocol-browser-test.py
+      - run: python tests/protocol-guided-test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: protocol-deployment-evidence
-          path: bench/results/protocol-browser.json
+          path: |
+            bench/results/protocol-browser.json
+            bench/results/protocol-guided.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

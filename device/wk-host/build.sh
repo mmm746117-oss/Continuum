@@ -13,5 +13,5 @@ xcrun vtool -show-build "$APP/ContinuumWK"
 # Ad-hoc signature only; device installation requires an authorized signing/install method.
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
-(cd "$OUT" && zip -qr ContinuumWK-0.0.2.ipa Payload)
-unzip -t "$OUT/ContinuumWK-0.0.2.ipa"
+(cd "$OUT" && zip -qr ContinuumWK-0.0.3.ipa Payload)
+unzip -t "$OUT/ContinuumWK-0.0.3.ipa"
