@@ -13,3 +13,5 @@
 - D-local-09: Preserve the existing reference qualification workflow. Competitor dependency probes are separate and explicitly not equal-durability or performance comparisons. Durably documents cross-origin isolation; Icechunk browser custom storage must honor conditional writes. No M0 gate change.
 
 - D-local-10: Test real competitor terrain integrations incrementally. Durably uses SQLite BLOB payloads and named step checkpoints, with idempotent handling of the payload/ack gap. Icechunk first uses the already validated native filesystem backend to isolate tensor and snapshot semantics from the unvalidated browser custom storage backend. No cross-host performance ranking or equivalence claim. Pin direct versions from actual preflight logs; capture lockfiles for later reproducibility. Preserve raw baseline and all original gates.
+
+- D-local-11: Both competitor terrain jobs have passing preliminary evidence; prioritize browser Icechunk custom backend rather than creating a new product. Strict IndexedDB object CAS and immutable payloads are provisional backend choices. Native and browser timings cannot establish a speed ranking. No M0 gate change.

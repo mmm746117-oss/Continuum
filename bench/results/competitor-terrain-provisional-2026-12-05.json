@@ -1,0 +1,43 @@
+{
+  "scope": "provisional comparison; different host/durability/timing boundaries; not formal benchmark",
+  "durably": {
+    "run": 47410409372,
+    "job": 145312084611,
+    "base": {
+      "computed": 84,
+      "elapsedMs": 16109.72,
+      "verified": 87,
+      "bytes": 5591040
+    },
+    "edit": {
+      "computed": 3,
+      "reusedUnacknowledged": 1,
+      "elapsedMs": 9727.61,
+      "verified": 87,
+      "bytes": 5591040
+    },
+    "peakManagedBytes": 1314816,
+    "oldRootVerified": true
+  },
+  "icechunkNative": {
+    "run": 47410687621,
+    "job": 145313068624,
+    "base": {
+      "computed": 84,
+      "elapsedMs": 1341.388716,
+      "verified": 87,
+      "bytes": 5591040
+    },
+    "edit": {
+      "verified": 87,
+      "bytes": 5591040
+    },
+    "peakManagedBytes": 1314816,
+    "oldRootVerified": true
+  },
+  "limitations": [
+    "Durably includes lease waiting and verification; Icechunk native is not a browser backend",
+    "No equivalent fencing, process memory, cold offline relaunch or formal timing comparison",
+    "No comparative orchestration count"
+  ]
+}

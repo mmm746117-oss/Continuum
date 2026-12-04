@@ -1,0 +1,42 @@
+name: M0 Icechunk browser storage qualification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/competitors/icechunk-idb.mjs'
+      - 'bench/competitors/icechunk-browser*'
+      - 'bench/competitors/vite.icechunk.config.mjs'
+      - '.github/workflows/icechunk-browser.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - working-directory: bench/competitors
+        run: |
+          npm install --save-exact @earthmover/icechunk@2.3.1 zarrita@0.7.7 vite@6.4.6 vite-plugin-wasm vite-plugin-top-level-await
+          npm install --save-exact @earthmover/icechunk-wasm32-wasi@2.3.1 --force
+          npm ls --depth=0
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - working-directory: bench/competitors
+        run: |
+          npx vite --config vite.icechunk.config.mjs --host 127.0.0.1 --port 4174 --strictPort > icechunk-browser-vite.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          python icechunk-browser-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: icechunk-browser-evidence
+          path: |
+            bench/competitors/package-lock.json
+            bench/competitors/icechunk-browser-results.json
+            bench/competitors/icechunk-browser-vite.log
