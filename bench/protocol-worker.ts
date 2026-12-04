@@ -13,7 +13,7 @@ class Ledger{
  return()=>{this.live=0;this.events.push({kind:'release',phase,bytes,live:0,ms:performance.now()})}}
 }
 async function oracle():Promise<Oracle>{
- const r=await fetch(new URL('../protocol/oracle.json',import.meta.url));if(!r.ok)throw Error('independent oracle unavailable');
+ const r=await fetch(new URL('../oracle.json',import.meta.url));if(!r.ok)throw Error('independent oracle unavailable');
  const o:Oracle=await r.json();
  if(o.format!=='terrain-2048-t256-u16le-v1'||o.size!==SIZE||o.tile!==TILE||o.levels!==LEVELS||o.seed!==SEED||o.sourceTiles.length!==64||o.generations.length!==2||o.generations.some(g=>g.tiles.length!==21))throw Error('oracle identity mismatch');
  return o;

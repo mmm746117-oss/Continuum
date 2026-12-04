@@ -64,7 +64,7 @@ try:
             r=run();eq(r['type'],'done');eq(r['initial'],3);eq(r['computed'],0);eq(r['state']['root'],1);save('offline publish without recompute',r)
             save('edit oracle and stream',verify(1))
             ctx.set_offline(False)
-            r=page.evaluate("""async()=>{const m=await import('../bench/protocol-store.js');const d=await m.open('continuum-protocol-fence');try{const a=await m.claim(d,false);await m.claim(d,false);try{await m.commit(d,a,{...a,stage:1});return false}catch(e){return String(e).includes('stale writer')}}finally{d.close()}}""")
+            r=page.evaluate("""async()=>{const m=await import('./bench/protocol-store.js');const d=await m.open('continuum-protocol-fence');try{const a=await m.claim(d,false);await m.claim(d,false);try{await m.commit(d,a,{...a,stage:1});return false}catch(e){return String(e).includes('stale writer')}}finally{d.close()}}""")
             eq(r,True);save('stale writer fenced',r)
         finally:
             if ctx:ctx.close()
