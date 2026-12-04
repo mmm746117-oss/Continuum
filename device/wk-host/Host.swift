@@ -13,7 +13,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let origin = URL(string: "https://mmm746117-oss.github.io/Continuum/protocol/index.html")!
     private var web: WKWebView!
     private let status = UILabel()
@@ -24,6 +24,7 @@ final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate
         view.backgroundColor = .systemBackground
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.userContentController.add(self, name: "continuumShare")
         config.limitsNavigationsToAppBoundDomains = true
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -55,10 +56,23 @@ final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate
         web.load(URLRequest(url: origin))
     }
 
-    @objc private func shareTrace() {
+    @objc private func shareTrace() { exportTrace("latest") }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "continuumShare", message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.host == origin.host,
+              let kind = message.body as? String, ["batch", "guided", "manual"].contains(kind) else { return }
+        exportTrace(kind)
+    }
+
+    private func exportTrace(_ kind: String) {
+        guard presentedViewController == nil else { return }
         let script = """
         (async () => {
-          if (typeof window.collectGuidedEvidence === 'function') { const guided = window.collectGuidedEvidence(); if(guided) return JSON.stringify(guided,null,2); }
+          if ((kind === 'latest' || kind === 'batch') && typeof window.collectBatchEvidence === 'function') { const batch = window.collectBatchEvidence(); if(batch) return JSON.stringify(batch,null,2); }
+          if (kind === 'batch') return null;
+          if ((kind === 'latest' || kind === 'guided') && typeof window.collectGuidedEvidence === 'function') { const guided = window.collectGuidedEvidence(); if(guided) return JSON.stringify(guided,null,2); }
+          if (kind === 'guided') return null;
           if (typeof window.collectProtocolEvidence === 'function') return JSON.stringify(await window.collectProtocolEvidence(),null,2);
           const trace = JSON.parse(document.getElementById('log').textContent);
           const estimate = navigator.storage?.estimate ? await navigator.storage.estimate().catch(() => null) : null;
@@ -66,7 +80,7 @@ final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate
               serviceWorkerControlled:!!navigator.serviceWorker?.controller,storageEstimate:estimate,result:trace},null,2);
         })()
         """
-        web.callAsyncJavaScript("return await " + script, arguments: [:], in: nil, in: .page) { [weak self] result in
+        web.callAsyncJavaScript("return await " + script, arguments: ["kind": kind], in: nil, in: .page) { [weak self] result in
             guard let self = self else { return }
             guard case .success(let value) = result, let json = value as? String else {
                 self.status.text = "No valid trace to export. Complete an operation first."

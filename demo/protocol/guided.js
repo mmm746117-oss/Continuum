@@ -76,8 +76,8 @@ async function advance(){
  }
  busy=false;render();
 }
-window.collectGuidedEvidence=()=>journal?{format:'continuum-guided-smoke-v1',scope:'physical smoke only; simulated commit cutpoints, user-attested reopen; not standalone qualification or measured process death',exportedAt:new Date().toISOString(),complete:journal.phase===3&&!journal.failure,journal}:null;
+window.guidedBusy=()=>busy;window.collectGuidedEvidence=()=>journal?{format:'continuum-guided-smoke-v1',scope:'physical smoke only; simulated commit cutpoints, user-attested reopen; not standalone qualification or measured process death',exportedAt:new Date().toISOString(),complete:journal.phase===3&&!journal.failure,journal}:null;
 $('guidedNext').onclick=advance;
-$('guidedExport').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(window.collectGuidedEvidence(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='continuum-guided-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('guidedExport').onclick=()=>{if(window.webkit?.messageHandlers?.continuumShare){window.webkit.messageHandlers.continuumShare.postMessage('guided');return}const url=URL.createObjectURL(new Blob([JSON.stringify(window.collectGuidedEvidence(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='continuum-guided-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('guidedReset').onclick=()=>{if(!confirm('Start a fresh guided session? Export any previous report first. Manual test data will not be deleted.'))return;try{localStorage.removeItem(KEY);journal=null;loadError='';render()}catch(e){loadError=String(e);render()}};
 render();
