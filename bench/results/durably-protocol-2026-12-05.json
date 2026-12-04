@@ -1,0 +1,756 @@
+{
+  "scope": "Corrected Durably desktop recovery; log-derived results, full events in workflow artifact",
+  "run": 47420693902,
+  "job": 145348116261,
+  "commit": "ea145804a691be1c4cf3421cc685e8a45af1071e",
+  "pass": true,
+  "results": [
+    {
+      "phase": "base-before",
+      "value": {
+        "g": 0,
+        "phase": "before",
+        "i": 3,
+        "stats": {
+          "computed": 4,
+          "staged": 64,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 3149824
+        },
+        "root": null
+      }
+    },
+    {
+      "phase": "resume-0",
+      "value": {
+        "pass": true,
+        "runId": "01M91CJFCMAYTBSCRYD6MEX10T",
+        "output": {
+          "generation": 0,
+          "verified": 21,
+          "bytes": 5505024,
+          "hashes": [
+            {
+              "key": "1/0/0",
+              "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+            },
+            {
+              "key": "1/1/0",
+              "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+            },
+            {
+              "key": "1/2/0",
+              "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+            },
+            {
+              "key": "1/3/0",
+              "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+            },
+            {
+              "key": "1/0/1",
+              "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+            },
+            {
+              "key": "1/1/1",
+              "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+            },
+            {
+              "key": "1/2/1",
+              "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+            },
+            {
+              "key": "1/3/1",
+              "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+            },
+            {
+              "key": "1/0/2",
+              "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+            },
+            {
+              "key": "1/1/2",
+              "sha256": "44421d73d512727e009f12253809701e4f01c7131cefc123f5b3263a179034b5"
+            },
+            {
+              "key": "1/2/2",
+              "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+            },
+            {
+              "key": "1/3/2",
+              "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+            },
+            {
+              "key": "1/0/3",
+              "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+            },
+            {
+              "key": "1/1/3",
+              "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+            },
+            {
+              "key": "1/2/3",
+              "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+            },
+            {
+              "key": "1/3/3",
+              "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+            },
+            {
+              "key": "2/0/0",
+              "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+            },
+            {
+              "key": "2/1/0",
+              "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+            },
+            {
+              "key": "2/0/1",
+              "sha256": "fe6a8ef303366d9acb446c3720f77bc15dc4a7895e263e1289952577bf157c9e"
+            },
+            {
+              "key": "2/1/1",
+              "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+            },
+            {
+              "key": "3/0/0",
+              "sha256": "9e0a62f2c8293c1f06b9bb25bffe8894496882cf748b182cab32b72a5e22ee1e"
+            }
+          ],
+          "expectedStreamSha256": "bf850ff72260225bc6e4e34e33d784147647d774d9ee509ad2b39c90bc314432"
+        },
+        "root": 0,
+        "stats": {
+          "computed": 18,
+          "staged": 0,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 5246976
+        },
+        "elapsedMs": 10961.35500000001,
+        "reservationEventCount": 206
+      }
+    },
+    {
+      "phase": "verify-0",
+      "value": {
+        "generation": 0,
+        "verified": 21,
+        "bytes": 5505024,
+        "hashes": [
+          {
+            "key": "1/0/0",
+            "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+          },
+          {
+            "key": "1/1/0",
+            "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+          },
+          {
+            "key": "1/2/0",
+            "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+          },
+          {
+            "key": "1/3/0",
+            "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+          },
+          {
+            "key": "1/0/1",
+            "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+          },
+          {
+            "key": "1/1/1",
+            "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+          },
+          {
+            "key": "1/2/1",
+            "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+          },
+          {
+            "key": "1/3/1",
+            "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+          },
+          {
+            "key": "1/0/2",
+            "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+          },
+          {
+            "key": "1/1/2",
+            "sha256": "44421d73d512727e009f12253809701e4f01c7131cefc123f5b3263a179034b5"
+          },
+          {
+            "key": "1/2/2",
+            "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+          },
+          {
+            "key": "1/3/2",
+            "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+          },
+          {
+            "key": "1/0/3",
+            "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+          },
+          {
+            "key": "1/1/3",
+            "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+          },
+          {
+            "key": "1/2/3",
+            "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+          },
+          {
+            "key": "1/3/3",
+            "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+          },
+          {
+            "key": "2/0/0",
+            "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+          },
+          {
+            "key": "2/1/0",
+            "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+          },
+          {
+            "key": "2/0/1",
+            "sha256": "fe6a8ef303366d9acb446c3720f77bc15dc4a7895e263e1289952577bf157c9e"
+          },
+          {
+            "key": "2/1/1",
+            "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+          },
+          {
+            "key": "3/0/0",
+            "sha256": "9e0a62f2c8293c1f06b9bb25bffe8894496882cf748b182cab32b72a5e22ee1e"
+          }
+        ],
+        "expectedStreamSha256": "bf850ff72260225bc6e4e34e33d784147647d774d9ee509ad2b39c90bc314432"
+      }
+    },
+    {
+      "phase": "stream-0",
+      "value": "bf850ff72260225bc6e4e34e33d784147647d774d9ee509ad2b39c90bc314432"
+    },
+    {
+      "phase": "edit-after-payload",
+      "value": {
+        "g": 1,
+        "phase": "after-payload",
+        "i": 1,
+        "stats": {
+          "computed": 2,
+          "staged": 1,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 5246976
+        },
+        "root": 0
+      }
+    },
+    {
+      "phase": "old-root",
+      "value": {
+        "generation": 0,
+        "verified": 21,
+        "bytes": 5505024,
+        "hashes": [
+          {
+            "key": "1/0/0",
+            "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+          },
+          {
+            "key": "1/1/0",
+            "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+          },
+          {
+            "key": "1/2/0",
+            "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+          },
+          {
+            "key": "1/3/0",
+            "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+          },
+          {
+            "key": "1/0/1",
+            "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+          },
+          {
+            "key": "1/1/1",
+            "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+          },
+          {
+            "key": "1/2/1",
+            "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+          },
+          {
+            "key": "1/3/1",
+            "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+          },
+          {
+            "key": "1/0/2",
+            "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+          },
+          {
+            "key": "1/1/2",
+            "sha256": "44421d73d512727e009f12253809701e4f01c7131cefc123f5b3263a179034b5"
+          },
+          {
+            "key": "1/2/2",
+            "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+          },
+          {
+            "key": "1/3/2",
+            "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+          },
+          {
+            "key": "1/0/3",
+            "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+          },
+          {
+            "key": "1/1/3",
+            "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+          },
+          {
+            "key": "1/2/3",
+            "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+          },
+          {
+            "key": "1/3/3",
+            "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+          },
+          {
+            "key": "2/0/0",
+            "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+          },
+          {
+            "key": "2/1/0",
+            "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+          },
+          {
+            "key": "2/0/1",
+            "sha256": "fe6a8ef303366d9acb446c3720f77bc15dc4a7895e263e1289952577bf157c9e"
+          },
+          {
+            "key": "2/1/1",
+            "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+          },
+          {
+            "key": "3/0/0",
+            "sha256": "9e0a62f2c8293c1f06b9bb25bffe8894496882cf748b182cab32b72a5e22ee1e"
+          }
+        ],
+        "expectedStreamSha256": "bf850ff72260225bc6e4e34e33d784147647d774d9ee509ad2b39c90bc314432"
+      }
+    },
+    {
+      "phase": "resume-1",
+      "value": {
+        "pass": true,
+        "runId": "01M91CJZ4HDA4RHD03QBQGV1JX",
+        "output": {
+          "generation": 1,
+          "verified": 21,
+          "bytes": 5505024,
+          "hashes": [
+            {
+              "key": "1/0/0",
+              "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+            },
+            {
+              "key": "1/1/0",
+              "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+            },
+            {
+              "key": "1/2/0",
+              "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+            },
+            {
+              "key": "1/3/0",
+              "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+            },
+            {
+              "key": "1/0/1",
+              "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+            },
+            {
+              "key": "1/1/1",
+              "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+            },
+            {
+              "key": "1/2/1",
+              "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+            },
+            {
+              "key": "1/3/1",
+              "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+            },
+            {
+              "key": "1/0/2",
+              "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+            },
+            {
+              "key": "1/1/2",
+              "sha256": "87090268295c2b08f5cc1d68dc64c4a19ca99649717809dfaf285785757590d8"
+            },
+            {
+              "key": "1/2/2",
+              "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+            },
+            {
+              "key": "1/3/2",
+              "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+            },
+            {
+              "key": "1/0/3",
+              "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+            },
+            {
+              "key": "1/1/3",
+              "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+            },
+            {
+              "key": "1/2/3",
+              "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+            },
+            {
+              "key": "1/3/3",
+              "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+            },
+            {
+              "key": "2/0/0",
+              "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+            },
+            {
+              "key": "2/1/0",
+              "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+            },
+            {
+              "key": "2/0/1",
+              "sha256": "c01ffab61916c2aaa7e5435fb417d9b3b1c4beef502034dc14109859413da24c"
+            },
+            {
+              "key": "2/1/1",
+              "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+            },
+            {
+              "key": "3/0/0",
+              "sha256": "89a07304b4732537b0e35fac2af971080168f14bb06a334e242b21e5b399089b"
+            }
+          ],
+          "expectedStreamSha256": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12"
+        },
+        "root": 1,
+        "stats": {
+          "computed": 1,
+          "staged": 0,
+          "reusedUnacknowledged": 1,
+          "peakManagedBytes": 5246976
+        },
+        "elapsedMs": 9970.325000000012,
+        "reservationEventCount": 174
+      }
+    },
+    {
+      "phase": "verify-1",
+      "value": {
+        "generation": 1,
+        "verified": 21,
+        "bytes": 5505024,
+        "hashes": [
+          {
+            "key": "1/0/0",
+            "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+          },
+          {
+            "key": "1/1/0",
+            "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+          },
+          {
+            "key": "1/2/0",
+            "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+          },
+          {
+            "key": "1/3/0",
+            "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+          },
+          {
+            "key": "1/0/1",
+            "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+          },
+          {
+            "key": "1/1/1",
+            "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+          },
+          {
+            "key": "1/2/1",
+            "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+          },
+          {
+            "key": "1/3/1",
+            "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+          },
+          {
+            "key": "1/0/2",
+            "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+          },
+          {
+            "key": "1/1/2",
+            "sha256": "87090268295c2b08f5cc1d68dc64c4a19ca99649717809dfaf285785757590d8"
+          },
+          {
+            "key": "1/2/2",
+            "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+          },
+          {
+            "key": "1/3/2",
+            "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+          },
+          {
+            "key": "1/0/3",
+            "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+          },
+          {
+            "key": "1/1/3",
+            "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+          },
+          {
+            "key": "1/2/3",
+            "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+          },
+          {
+            "key": "1/3/3",
+            "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+          },
+          {
+            "key": "2/0/0",
+            "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+          },
+          {
+            "key": "2/1/0",
+            "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+          },
+          {
+            "key": "2/0/1",
+            "sha256": "c01ffab61916c2aaa7e5435fb417d9b3b1c4beef502034dc14109859413da24c"
+          },
+          {
+            "key": "2/1/1",
+            "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+          },
+          {
+            "key": "3/0/0",
+            "sha256": "89a07304b4732537b0e35fac2af971080168f14bb06a334e242b21e5b399089b"
+          }
+        ],
+        "expectedStreamSha256": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12"
+      }
+    },
+    {
+      "phase": "stream-1",
+      "value": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12"
+    },
+    {
+      "phase": "resume-1",
+      "value": {
+        "pass": true,
+        "runId": "01M91CJZ4HDA4RHD03QBQGV1JX",
+        "output": {
+          "generation": 1,
+          "verified": 21,
+          "bytes": 5505024,
+          "hashes": [
+            {
+              "key": "1/0/0",
+              "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+            },
+            {
+              "key": "1/1/0",
+              "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+            },
+            {
+              "key": "1/2/0",
+              "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+            },
+            {
+              "key": "1/3/0",
+              "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+            },
+            {
+              "key": "1/0/1",
+              "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+            },
+            {
+              "key": "1/1/1",
+              "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+            },
+            {
+              "key": "1/2/1",
+              "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+            },
+            {
+              "key": "1/3/1",
+              "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+            },
+            {
+              "key": "1/0/2",
+              "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+            },
+            {
+              "key": "1/1/2",
+              "sha256": "87090268295c2b08f5cc1d68dc64c4a19ca99649717809dfaf285785757590d8"
+            },
+            {
+              "key": "1/2/2",
+              "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+            },
+            {
+              "key": "1/3/2",
+              "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+            },
+            {
+              "key": "1/0/3",
+              "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+            },
+            {
+              "key": "1/1/3",
+              "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+            },
+            {
+              "key": "1/2/3",
+              "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+            },
+            {
+              "key": "1/3/3",
+              "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+            },
+            {
+              "key": "2/0/0",
+              "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+            },
+            {
+              "key": "2/1/0",
+              "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+            },
+            {
+              "key": "2/0/1",
+              "sha256": "c01ffab61916c2aaa7e5435fb417d9b3b1c4beef502034dc14109859413da24c"
+            },
+            {
+              "key": "2/1/1",
+              "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+            },
+            {
+              "key": "3/0/0",
+              "sha256": "89a07304b4732537b0e35fac2af971080168f14bb06a334e242b21e5b399089b"
+            }
+          ],
+          "expectedStreamSha256": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12"
+        },
+        "root": 1,
+        "stats": {
+          "computed": 0,
+          "staged": 0,
+          "reusedUnacknowledged": 0,
+          "peakManagedBytes": 0
+        },
+        "elapsedMs": 8.910000000003492,
+        "reservationEventCount": 0
+      }
+    },
+    {
+      "phase": "verify-1",
+      "value": {
+        "generation": 1,
+        "verified": 21,
+        "bytes": 5505024,
+        "hashes": [
+          {
+            "key": "1/0/0",
+            "sha256": "6f521c18a1dc4cfae5fd496d0242d03c16949008b3c7c504d37f68e16c2e5e25"
+          },
+          {
+            "key": "1/1/0",
+            "sha256": "9b23513e498f413ac41691c111dbf3e10c6ce6e67c97364228714b093db5fbce"
+          },
+          {
+            "key": "1/2/0",
+            "sha256": "ca76af8b4a1e2e511590f3cee5db10cef18fa21b154d8b891890ee5bf835bd3b"
+          },
+          {
+            "key": "1/3/0",
+            "sha256": "7ab449c65d9f159cf81b69014a148ea524cca75ea04e76fb82f17fdbdb129ebb"
+          },
+          {
+            "key": "1/0/1",
+            "sha256": "c890d6cc27c92b87aa855c0164816cd96814c51456898919f98f57ecf8eeea68"
+          },
+          {
+            "key": "1/1/1",
+            "sha256": "46346ad5d839f3edb4483d1224889fe425fcca8fdc4ffc630eb047049c16d7fc"
+          },
+          {
+            "key": "1/2/1",
+            "sha256": "04b2b27216edce3c4197f257bc0fb29200c42143a2d72ed281e027e3b504d0c7"
+          },
+          {
+            "key": "1/3/1",
+            "sha256": "bb59790f39d062bf3f3a354d72314f655d1ffb9e08d39e6a809f86267c7714eb"
+          },
+          {
+            "key": "1/0/2",
+            "sha256": "723ed142bfadada6f1d69b9d419854eebbf276de352e57ac72c27611f1f53eaf"
+          },
+          {
+            "key": "1/1/2",
+            "sha256": "87090268295c2b08f5cc1d68dc64c4a19ca99649717809dfaf285785757590d8"
+          },
+          {
+            "key": "1/2/2",
+            "sha256": "0b6f241b5894ba81e963658cc90272d0ecfcae7f0267cd95ff18db8b48cd38ba"
+          },
+          {
+            "key": "1/3/2",
+            "sha256": "011ed06ff4eed5a4c71d04e789810ddb464f7da58078cbf955de2f311da497ac"
+          },
+          {
+            "key": "1/0/3",
+            "sha256": "c0bb6f6b73f4ebee128affbd67bc3f28fe6224b43cf1ce12836c9e9cf1f17e51"
+          },
+          {
+            "key": "1/1/3",
+            "sha256": "4793c12a239a152c7ac0e172b6797bdae0c2305917aa5621df538505b6e0483e"
+          },
+          {
+            "key": "1/2/3",
+            "sha256": "f4c7b7b00ff9923c3cc494168e057150a94715cad7c2e1669f0ad50b1302ff71"
+          },
+          {
+            "key": "1/3/3",
+            "sha256": "8d899147a34a1af6d704f5a99612255b35a28b2de17637bdd181670db9f9582f"
+          },
+          {
+            "key": "2/0/0",
+            "sha256": "cd6bae7d2a705a5a684f4090140b413ea64e7ca7b2c0efcf17897c5c3a1b333f"
+          },
+          {
+            "key": "2/1/0",
+            "sha256": "949a34f2e62350fbc774c67a36a536f08c2fc8a7f2236d3c671dd0066d967327"
+          },
+          {
+            "key": "2/0/1",
+            "sha256": "c01ffab61916c2aaa7e5435fb417d9b3b1c4beef502034dc14109859413da24c"
+          },
+          {
+            "key": "2/1/1",
+            "sha256": "040b7e2780d95b77aff7caf6fd634e38854cd1bd1777dd1cabc8064620784a90"
+          },
+          {
+            "key": "3/0/0",
+            "sha256": "89a07304b4732537b0e35fac2af971080168f14bb06a334e242b21e5b399089b"
+          }
+        ],
+        "expectedStreamSha256": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12"
+      }
+    },
+    {
+      "phase": "stream-1",
+      "value": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12"
+    }
+  ],
+  "limitations": "Online isolated Chromium; graceful close; payload and step acknowledgement separate; not equivalent physical storage semantics"
+}
