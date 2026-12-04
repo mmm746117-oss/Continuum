@@ -1,0 +1,7 @@
+# DECISIONS — local supplement, not Astra's original file
+
+- D-local-01: No change to original scope or investment gates. Work is restricted to the first small reference baseline under `bench/`; no production package or `src/`.
+- D-local-02: Provisional fixture constants (128² tiles, signed i16 little-endian, fixed coordinate function, one source tile at x=3/y=5) selected to match the accessible plan's 2048² / six-level shape and size arithmetic. Exact preregistration absent; these are not authorized replacements for it. The edited tile is filled with -32768 and is intentionally a deterministic test case.
+- D-local-03: Use TypeScript + static module worker + IndexedDB strict durability and transactional frontier, as directed by the master plan. Fence every transaction using an epoch; no attempt at general concurrent scheduling. Use immutable generation-specific keys and a single logical root. These are reference implementation choices, not a finalized public API.
+- D-local-04: Browser tests and competitor package installation blocked by the environment. Do not change the baseline, fabricate results, or downgrade durability to pass. Supply reproducible tests and retain gate as HOLD.
+- D-local-05: Keep qualification host, competitor adapters, large trial and production library pending. The exact WKWebView protocol must come from the original dossier. Existing plan remains authoritative.

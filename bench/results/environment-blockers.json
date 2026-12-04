@@ -1,0 +1,1 @@
+{"scope":"local execution only","browser":{"installed":"Chromium 144.0.7559.96","result":"blocked","error":"Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at local HTTP test server"},"dependencyRegistry":{"result":"blocked","error":"EAI_AGAIN registry.npmjs.org"},"comparativeBenchmarks":"not executed","physicalDevice":"not executed"}

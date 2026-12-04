@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: deterministic fixture, six levels and independent byte-exact base
+ok 1 - deterministic fixture, six levels and independent byte-exact base
+  ---
+  duration_ms: 575.33343
+  type: 'test'
+  ...
+# Subtest: single edited source tile changes exactly six output work keys, preserves base and oracle matches
+ok 2 - single edited source tile changes exactly six output work keys, preserves base and oracle matches
+  ---
+  duration_ms: 190.208169
+  type: 'test'
+  ...
+# Calculated peak reservation: 1314816 bytes (not observed browser memory)
+# Subtest: sha256 detects byte flip
+ok 3 - sha256 detects byte flip
+  ---
+  duration_ms: 6.803535
+  type: 'test'
+  ...
+# Subtest: maximum per-unit reservation fits 8 MiB with fixed tile sizes
+ok 4 - maximum per-unit reservation fits 8 MiB with fixed tile sizes
+  ---
+  duration_ms: 1.060739
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 827.757729

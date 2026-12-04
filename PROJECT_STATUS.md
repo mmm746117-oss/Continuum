@@ -1,0 +1,26 @@
+# PROJECT_STATUS — local handoff supplement (0.0.1)
+
+Status: **Narrow / M0 incomplete / HOLD.** The original Astra status file was not accessible; this supplement records actual work and must be merged with it. No permission to start M1 or release a package.
+
+## Completed and verified here
+- Read the uploaded MASTER_PLAN.md; retained it unchanged.
+- TypeScript 5.8.3 compilation and static demo packaging passed.
+- Node 22.16.0: 4/4 kernel checks passed (`bench/results/kernel-local.txt`). Whole base and edited artifact are byte-exact against the independent oracle; six output work keys selected. SHA-256 changed on a byte flip. Calculated reservation maximum 1,314,816 bytes; not observed peak.
+- Implemented raw IndexedDB store, deterministic serial worker, fault injection controls, offline shell, logical generation publication, browser qualification test script and CI configuration. These runtime behaviors are unverified here.
+
+## Blockers and outstanding work
+- The full planning dossier ZIP, ROADMAP, BENCHMARKS, ARCHITECTURE, AGENTS, original DECISIONS, PROJECT_STATUS, KNOWN_ISSUES, RESEARCH and CHANGELOG were not accessible. Search returned only MASTER_PLAN. Do not infer exact preregistered fault schedules, counting rules or API details from this scaffold.
+- Browser test launch succeeded but navigation returned ERR_BLOCKED_BY_ADMINISTRATOR. No actual browser timings, IndexedDB fault outcomes, quota results or cold recovery measurements.
+- npm registry lookups failed EAI_AGAIN. No Durably/Icechunk packages retrieved or validated. No adapter implementation or claims of equivalence. Do not substitute a fake adapter.
+- Physical Safari and persistent WKWebView qualification not performed; no IPA. Named host/origin strategy and exact test steps need the original dossier. No adopter outreach.
+- Memory estimate is a cooperative reservation, not observed memory or independent instrumentation of browser internals. No real storage-full test, general input sealing, hard process termination test, real user-file ingress/egress, or orchestration line-count comparison.
+
+## Next implementation task (exact)
+1. Restore the complete original dossier beside this code, preserving originals and merging this supplement. Reconcile fixture tile sizes/formats, memory reservation and all benchmark details with BENCHMARKS and ROADMAP before collecting formal evidence.
+2. Run `npm run build`, `node --test tests/kernel.test.mjs`, and `python tests/browser_test.py` in GitHub Actions or an unrestricted development machine. Fix failures without weakening guarantees. Record machine-readable results.
+3. Implement the approved real Durably and Icechunk reference integrations using actual package versions and equivalent guarantees; document compatibility and application-owned orchestration. Establish the preregistered comparison and fault harness.
+4. Qualify the small workload on physical M1 iPad Safari and named persistent WKWebView; capture cold offline recovery, quota and failure observations. Collect evidence of recurring user need.
+5. Apply the original M0 gate and spending cap. Prefer an existing adapter if it passes with little application code. Do not begin the 512 MiB trial or product code before gate evidence.
+
+## Unchanged gates (from accessible master plan and user's quoted decision)
+M0: 8 engineering days + 2 contingency days maximum, physical recovery in both primary contexts, demonstrable integration burden and plausible recurrent user cost. M1: at least 50% less workload-side orchestration against the best equivalent baseline; at most 25% slower cold completion, exact integrity, replay and selective repair, 32 MiB managed working set. The large trial's 853.25 MiB payload storage floor remains an explicit risk. No gate passed on the basis of the partial work here.
