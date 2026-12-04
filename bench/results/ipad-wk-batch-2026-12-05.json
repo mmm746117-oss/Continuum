@@ -1,0 +1,269 @@
+{
+  "scope": "iPad WKWebView full batch, reported LiveContainer installation, one foreground session, simulated worker cutpoints",
+  "source": {
+    "filename": "continuum-wk-41D71B9C-4CC9-495E-852E-804695B3ABCF.json",
+    "bytes": 275578,
+    "sha256": "66ff3b434d32703593eab7a2fbd6aab79123b74f33506d0dab351a8631e2ebd5"
+  },
+  "commit": "d71bf6198977338772cbdd0099eee3da858e06cf",
+  "buildRun": 47433785111,
+  "pagesRun": 47433784920,
+  "host": {
+    "appVersion": "0.0.4",
+    "osVersion": "26.6",
+    "model": "iPad",
+    "bundleIdentifier": "org.continuum.qualification",
+    "freeDiskBytes": 20058451968
+  },
+  "startedAt": "2026-12-04T22:11:20.110Z",
+  "finishedAt": "2026-12-04T22:11:45.415Z",
+  "exportedAt": "2026-12-04T22:11:52.835Z",
+  "online": true,
+  "controlled": true,
+  "seed": 20261205,
+  "status": "passed",
+  "planned": 27,
+  "passed": 27,
+  "failed": 0,
+  "operations": 118,
+  "elapsedMs": 25304,
+  "cleanedReported": 27,
+  "hashComparisons": 1113,
+  "reportedLedgerEvents": 13280,
+  "peakManagedBytes": 5246976,
+  "budgetBytes": 8388608,
+  "allReportedLedgersBalanced": true,
+  "hashListFingerprint": {
+    "method": "SHA-256 of JSON list, keys sorted, separators comma and colon, UTF-8",
+    "base": "e36a05b8d5f9a4913d59d29df1bfb925890aeaed3fb1ca30d73e85b9f761b03f",
+    "edited": "fac884da29cdbc109f3a662a34f163523b1b0fb66191ee433b3d240ff97c72c2"
+  },
+  "changed": [
+    "1/1/2",
+    "2/0/1",
+    "3/0/0"
+  ],
+  "freshWorkerWallMs": {
+    "samples": [
+      970,
+      796,
+      788,
+      841,
+      827
+    ],
+    "median": 827,
+    "p95": 970
+  },
+  "warmWorkerWallMs": {
+    "samples": [
+      38,
+      36,
+      38,
+      39,
+      38
+    ],
+    "median": 38,
+    "p95": 39
+  },
+  "resumeWorkerWallMs": {
+    "median": 74.5,
+    "p95": 231
+  },
+  "resumeOperationFirstCommitMs": {
+    "median": 37,
+    "p95": 42
+  },
+  "faults": [
+    {
+      "index": 5,
+      "generation": 1,
+      "fault": "before",
+      "at": 2,
+      "replay": 1,
+      "resumeWallMs": 63,
+      "firstCommitMs": 42
+    },
+    {
+      "index": 6,
+      "generation": 1,
+      "fault": "after",
+      "at": 1,
+      "replay": 0,
+      "resumeWallMs": 59,
+      "firstCommitMs": 40
+    },
+    {
+      "index": 7,
+      "generation": 0,
+      "fault": "abort",
+      "at": 20,
+      "replay": 1,
+      "resumeWallMs": 53,
+      "firstCommitMs": 33
+    },
+    {
+      "index": 8,
+      "generation": 1,
+      "fault": "after",
+      "at": 1,
+      "replay": 0,
+      "resumeWallMs": 61,
+      "firstCommitMs": 41
+    },
+    {
+      "index": 9,
+      "generation": 0,
+      "fault": "before",
+      "at": 9,
+      "replay": 1,
+      "resumeWallMs": 183,
+      "firstCommitMs": 35
+    },
+    {
+      "index": 10,
+      "generation": 1,
+      "fault": "abort",
+      "at": 0,
+      "replay": 1,
+      "resumeWallMs": 75,
+      "firstCommitMs": 37
+    },
+    {
+      "index": 11,
+      "generation": 0,
+      "fault": "after",
+      "at": 5,
+      "replay": 0,
+      "resumeWallMs": 197,
+      "firstCommitMs": 37
+    },
+    {
+      "index": 12,
+      "generation": 1,
+      "fault": "before",
+      "at": 0,
+      "replay": 1,
+      "resumeWallMs": 80,
+      "firstCommitMs": 41
+    },
+    {
+      "index": 13,
+      "generation": 0,
+      "fault": "abort",
+      "at": 0,
+      "replay": 1,
+      "resumeWallMs": 256,
+      "firstCommitMs": 35
+    },
+    {
+      "index": 14,
+      "generation": 0,
+      "fault": "after",
+      "at": 15,
+      "replay": 0,
+      "resumeWallMs": 101,
+      "firstCommitMs": 37
+    },
+    {
+      "index": 15,
+      "generation": 0,
+      "fault": "abort",
+      "at": 2,
+      "replay": 1,
+      "resumeWallMs": 231,
+      "firstCommitMs": 32
+    },
+    {
+      "index": 16,
+      "generation": 0,
+      "fault": "before",
+      "at": 13,
+      "replay": 1,
+      "resumeWallMs": 125,
+      "firstCommitMs": 35
+    },
+    {
+      "index": 17,
+      "generation": 0,
+      "fault": "after",
+      "at": 19,
+      "replay": 0,
+      "resumeWallMs": 59,
+      "firstCommitMs": 38
+    },
+    {
+      "index": 18,
+      "generation": 0,
+      "fault": "before",
+      "at": 16,
+      "replay": 1,
+      "resumeWallMs": 100,
+      "firstCommitMs": 37
+    },
+    {
+      "index": 19,
+      "generation": 1,
+      "fault": "before",
+      "at": 0,
+      "replay": 1,
+      "resumeWallMs": 79,
+      "firstCommitMs": 40
+    },
+    {
+      "index": 20,
+      "generation": 1,
+      "fault": "abort",
+      "at": 1,
+      "replay": 1,
+      "resumeWallMs": 66,
+      "firstCommitMs": 41
+    },
+    {
+      "index": 21,
+      "generation": 1,
+      "fault": "abort",
+      "at": 0,
+      "replay": 1,
+      "resumeWallMs": 70,
+      "firstCommitMs": 36
+    },
+    {
+      "index": 22,
+      "generation": 0,
+      "fault": "after",
+      "at": 17,
+      "replay": 0,
+      "resumeWallMs": 64,
+      "firstCommitMs": 31
+    },
+    {
+      "index": 23,
+      "generation": 1,
+      "fault": "after",
+      "at": 0,
+      "replay": 0,
+      "resumeWallMs": 66,
+      "firstCommitMs": 40
+    },
+    {
+      "index": 24,
+      "generation": 1,
+      "fault": "before",
+      "at": 1,
+      "replay": 1,
+      "resumeWallMs": 74,
+      "firstCommitMs": 43
+    }
+  ],
+  "zeroReplay": 7,
+  "oneReplay": 13,
+  "publicationAbortPassed": true,
+  "budgetRejectionPassed": true,
+  "limitations": [
+    "Compact summaries only; raw reservation events not exported and cannot independently reconstruct each ledger",
+    "Consistent per-tile hashes and exactly three changed outputs; expected stream digest not measured independently on device",
+    "Fresh and warm mean fresh namespace or worker restart within one live app, not cold OS process launches",
+    "Native export obtained, exact button used not independently known",
+    "No equivalent competitor on same physical host, actual disk exhaustion or standalone signed host. M0 HOLD."
+  ]
+}
