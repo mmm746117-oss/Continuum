@@ -1,0 +1,48 @@
+name: Deploy corrected protocol lab
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/deploy-protocol.yml'
+permissions:
+  contents: read
+concurrency:
+  group: protocol-pages
+  cancel-in-progress: false
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: python bench/protocol_oracle.py && cp bench/results/protocol-oracle.json dist/protocol/oracle.json
+      - run: node --test tests/kernel.test.mjs tests/protocol-kernel.test.mjs
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - run: python tests/protocol-browser-test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: protocol-deployment-evidence
+          path: bench/results/protocol-browser.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  pages:
+    needs: qualify
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

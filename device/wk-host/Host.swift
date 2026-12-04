@@ -14,13 +14,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate {
-    private let origin = URL(string: "https://mmm746117-oss.github.io/Continuum/")!
+    private let origin = URL(string: "https://mmm746117-oss.github.io/Continuum/protocol/")!
     private var web: WKWebView!
     private let status = UILabel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Continuum WK Lab"
+        title = "Continuum Protocol WK Lab"
         view.backgroundColor = .systemBackground
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -58,6 +58,7 @@ final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate
     @objc private func shareTrace() {
         let script = """
         (async () => {
+          if (typeof window.collectProtocolEvidence === 'function') return JSON.stringify(await window.collectProtocolEvidence(),null,2);
           const trace = JSON.parse(document.getElementById('log').textContent);
           const estimate = navigator.storage?.estimate ? await navigator.storage.estimate().catch(() => null) : null;
           return JSON.stringify({host:'Continuum WK Lab',origin:location.origin,environment:navigator.userAgent,
@@ -70,9 +71,12 @@ final class HostController: UIViewController, WKNavigationDelegate, WKUIDelegate
                 self.status.text = "No valid trace to export. Complete an operation first."
                 return
             }
+            let native = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+            var envelope = native
+            envelope["nativeHost"] = ["name": "Continuum Protocol WK Lab", "osVersion": UIDevice.current.systemVersion, "model": UIDevice.current.model, "bundleIdentifier": Bundle.main.bundleIdentifier ?? "unknown", "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown", "freeDiskBytes": (try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())[.systemFreeSize]) ?? NSNull()] as [String: Any]
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("continuum-wk-" + UUID().uuidString + ".json")
             do {
-                try Data(json.utf8).write(to: file, options: .atomic)
+                try JSONSerialization.data(withJSONObject: envelope, options: [.prettyPrinted, .sortedKeys]).write(to: file, options: .atomic)
                 let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
                 sheet.popoverPresentationController?.barButtonItem = self.navigationItem.rightBarButtonItems?.first
                 self.present(sheet, animated: true)

@@ -1,0 +1,31 @@
+{
+  "scope": "protocol-aligned small fixture desktop Chromium; simulated cutpoints and graceful offline relaunch; not physical qualification",
+  "run": 47415201380,
+  "job": 145328943023,
+  "commit": "8bea773955d0f1875d0aa02023c0831eee733a02",
+  "pass": true,
+  "checksPassed": 14,
+  "sourceTiles": 64,
+  "outputTiles": 21,
+  "changedAncestors": 3,
+  "outputBytes": 5505024,
+  "baseStreamSha256": "bf850ff72260225bc6e4e34e33d784147647d774d9ee509ad2b39c90bc314432",
+  "editStreamSha256": "4c43aac9d5fb18da2becffc4bb82eeefa40456d7f9371495cfef066535482a12",
+  "checks": [
+    "budget reject",
+    "before",
+    "abort",
+    "after",
+    "offline resume",
+    "base oracle and stream",
+    "identical repeat",
+    "edit interrupted",
+    "old root",
+    "publication abort",
+    "old root after abort",
+    "offline publish without recompute",
+    "edit oracle and stream",
+    "stale writer fenced"
+  ],
+  "source": "CI log and assertions in tests/protocol-browser-test.py; detailed traces in workflow artifact"
+}
