@@ -35,7 +35,7 @@ export interface StreamOptions extends Omit<BuildOptions,'overlapVerification'>,
 export interface Root {identity:string;generation:string}
 export interface ProjectState {format:'next-v1';epoch:number;root:Root|null;pending:(Root&{committed:number})|null}
 export interface BuildResult extends Root {initial:number;total:number;staged:number;computed:number;reused:number;peakManagedBytes:number;maxConcurrent:number;batches:number;verificationBatches:number;verifiedObjects:number;digestIndexBytes:number;published:boolean;readOnlyWarm?:boolean;visitedUnchanged?:boolean}
-export interface GraphResult extends BuildResult {lookupBatches:number;workerVerifiedObjects:number;overlappedVerificationBatches:number;visitedOutputs?:number}
+export interface GraphResult extends BuildResult {nativeMetadataHashes:number;lookupBatches:number;workerVerifiedObjects:number;overlappedVerificationBatches:number;visitedOutputs?:number}
 export interface PagedResult extends BuildResult {mode:'paged-graph-v1';dependencyReads:number;residentPlanNodes:0;maxDependencyEntries:number;concurrency:number;verifyWindow:number;verifiedPayloadReads:number;workerVerifiedObjects:number;nativeMetadataHashes:number;visitedOutputs:number}
 export interface StreamResult extends BuildResult {mode:'stream-v1';nativeMetadataHashes:number;scanMs:number;scannedBytes:number;scanMaxConcurrent:number;scanBatches:number;sourceScanReused:boolean;buildMs:number;lookupBatches:number;maxBatchChunks:number}
 export interface VisitReceipt extends Root {peakManagedBytes:number;readBatches:number;verifiedObjects:number}
