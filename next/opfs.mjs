@@ -1,8 +1,18 @@
 import {BrowserStore} from './idb.mjs';
-import {decision,transactionKeys} from './store.mjs';
+import {digest} from './engine.mjs';
+import {GC_KEY,decision,transactionKeys} from './store.mjs';
 const check=(v,m)=>{if(!v)throw Error(m)};
 const marker='continuum-opfs-extent-v1';
 const isExtent=v=>v?.format===marker;
+const sentinel='backend:opfs',v2='continuum-opfs-log-v2';
+const validSlot=s=>s===0||s===1;
+function manifest(v){
+ if(v?.format===marker)return {format:marker,active:0,job:null};
+ check(v?.format===v2&&validSlot(v.active),'invalid OPFS metadata');
+ const j=v.job;
+ check(j===null||(j&&['copy','cleanup'].includes(j.phase)&&validSlot(j.target)&&j.target!==v.active&&(j.cursor===null||/^obj:[a-f0-9]{64}$/.test(j.cursor))),'invalid compaction journal');
+ return v;
+}
 export function opfsCapabilities(){return {webLocks:typeof globalThis.navigator?.locks?.request==='function',directory:typeof globalThis.navigator?.storage?.getDirectory==='function',worker:typeof globalThis.Worker==='function',secureContext:globalThis.isSecureContext===true}}
 class Channel{
  constructor(){
@@ -42,23 +52,37 @@ export class OpfsStore{
   try{
    await acquired;meta=await BrowserStore.open('opfs-v1-'+name);channel=new Channel();
    const size=await channel.call('open',{name});
-   const sentinel='backend:opfs',old=await meta.read(sentinel);
+   const old=await meta.read(sentinel);
    if(old===null){check(size===0,'OPFS payload log without metadata; explicit recovery required');await meta.atomic([sentinel],t=>t.put(sentinel,{format:marker}))}
-   else check(old.format===marker,'invalid OPFS metadata');
-   return new OpfsStore(meta,channel,release,lifetime);
+   const state=manifest(old??{format:marker});
+   return new OpfsStore(meta,channel,release,lifetime,name,state);
   }catch(e){channel?.terminate();meta?.close();release();await lifetime;throw e}
  }
- constructor(meta,channel,release,lifetime){this.meta=meta;this.channel=channel;this.release=release;this.lifetime=lifetime;this.tail=Promise.resolve();this.closed=false;this.readBatches=0;this.payloadReads=0;this.appendedBytes=0}
+ constructor(meta,channel,release,lifetime,name,state){this.name=name;this.state=state;this.channels=new Map([[0,channel]]);this.meta=meta;this.channel=channel;this.release=release;this.lifetime=lifetime;this.tail=Promise.resolve();this.closed=false;this.readBatches=0;this.payloadReads=0;this.appendedBytes=0}
  enqueue(fn){check(!this.closed,'OPFS store closed');const p=this.tail.then(fn);this.tail=p.catch(()=>{});return p}
+ async log(slot){
+  check(validSlot(slot),'invalid OPFS log slot');
+  if(!this.channels.has(slot)){
+   const ch=new Channel();try{await ch.call('open',{name:this.name,slot});this.channels.set(slot,ch)}catch(e){ch.terminate();throw e}
+  }
+  return this.channels.get(slot);
+ }
+ async saveManifest(state,keys=[],fn=()=>{}){
+  await this.meta.atomic([sentinel,...keys],t=>{fn(t);t.put(sentinel,state)},{writeOnly:keys});this.state=state;
+ }
  async decode(values){
   const entries=[...values].filter(([k,v])=>k.startsWith('obj:')&&isExtent(v));
-  for(let i=0;i<entries.length;i+=512){
-   const batch=entries.slice(i,i+512);
-   const payloads=await this.channel.call('read',{extents:batch.map(([,v])=>({offset:v.offset,bytes:v.bytes}))});
+  for(const slot of [0,1]){
+   const selected=entries.filter(([,v])=>(v.slot??0)===slot);
+   for(let i=0;i<selected.length;i+=512){
+   const batch=selected.slice(i,i+512);
+   const payloads=await (await this.log(slot)).call('read',{extents:batch.map(([,v])=>({offset:v.offset,bytes:v.bytes}))});
    check(payloads.length===batch.length,'OPFS batch mismatch');
    for(let j=0;j<batch.length;j++){const [k,v]=batch[j],p=payloads[j];check(p instanceof Uint8Array&&p.length===v.bytes,'OPFS extent mismatch');values.set(k,p)}
    this.readBatches++;this.payloadReads+=batch.length;
   }
+  }
+  check(entries.every(([k])=>values.get(k) instanceof Uint8Array),'invalid OPFS extent slot');
   return values;
  }
  async metadata(keys){
@@ -74,6 +98,7 @@ export class OpfsStore{
  async scanKeys(prefix,after=null,limit=128){return this.enqueue(()=>this.meta.scanKeys(prefix,after,limit))}
  async atomic(keys,fn,options={}){
   return this.enqueue(async()=>{
+   check(!this.state.job,'OPFS compaction active; resume explicitly');
    const {all,readable,blind}=transactionKeys(keys,options);
    check(!all.includes('backend:opfs'),'reserved backend key');
    const values=await this.decode(await this.metadata(readable));
@@ -83,9 +108,9 @@ export class OpfsStore{
    const payloads=[...writes].filter(([k,v])=>k.startsWith('obj:')&&v instanceof Uint8Array&&v.length>0);
    for(let i=0;i<payloads.length;i+=512){
     const batch=payloads.slice(i,i+512),copies=batch.map(([,v])=>v.slice());
-    const extents=await this.channel.call('append',{values:copies},copies.map(v=>v.buffer));
+    const extents=await (await this.log(this.state.active)).call('append',{values:copies},copies.map(v=>v.buffer));
     check(extents.length===batch.length,'OPFS append mismatch');
-    for(let j=0;j<batch.length;j++){const [k,v]=batch[j];writes.set(k,{format:marker,...extents[j]});this.appendedBytes+=v.length}
+    for(let j=0;j<batch.length;j++){const [k,v]=batch[j];writes.set(k,{format:marker,...extents[j],...(this.state.format===v2?{slot:this.state.active}:{})});this.appendedBytes+=v.length}
    }
    // All operations use the lifetime lock and queue; no other supported client
    // can modify metadata between the read and strict commit.
@@ -94,9 +119,44 @@ export class OpfsStore{
    return result;
   });
  }
- async stats(){return this.enqueue(async()=>({backend:'opfs-v1',payloadLogBytes:await this.channel.call('size'),appendedBytes:this.appendedBytes,readBatches:this.readBatches,payloadReads:this.payloadReads}))}
+ async logBytes(){let n=await (await this.log(0)).call('size');if(this.state.format===v2)n+=await (await this.log(1)).call('size');return n}
+ async stats(){return this.enqueue(async()=>({backend:'opfs-v1',payloadLogBytes:await this.logBytes(),compaction:this.state.job,activeSlot:this.state.active,appendedBytes:this.appendedBytes,readBatches:this.readBatches,payloadReads:this.payloadReads}))}
+ // One verified payload at a time. Each pointer and cursor commit together;
+ // source remains intact until every live pointer has moved. No rename needed.
+ async compact({maxObjects=128,signal}={}){
+  check(Number.isSafeInteger(maxObjects)&&maxObjects>=1&&maxObjects<=4096,'invalid compaction limit');
+  return this.enqueue(async()=>{
+   const abort=()=>{if(signal?.aborted)throw new DOMException('compaction paused; resume explicitly','AbortError')};
+   abort();const before=await this.logBytes();let moved=0,bytesCopied=0;
+   if(!this.state.job){
+    check(!(await this.meta.read(GC_KEY))?.active,'finish logical GC before compaction');
+    const target=1-this.state.active;
+    await (await this.log(target)).call('reset');
+    await this.saveManifest({format:v2,active:this.state.active,job:{phase:'copy',target,cursor:null}});
+   }
+   while(this.state.job.phase==='copy'&&moved<maxObjects){
+    abort();const {target,cursor}=this.state.job,keys=await this.meta.scanKeys('obj:',cursor,Math.min(128,maxObjects-moved));
+    if(!keys.length){await this.saveManifest({...this.state,job:{...this.state.job,phase:'cleanup'}});break}
+    for(const k of keys){
+     abort();const e=await this.meta.read(k);
+     check(/^obj:[a-f0-9]{64}$/.test(k)&&isExtent(e)&&(e.slot??0)===this.state.active,'invalid live OPFS extent');
+     const [b]=await (await this.log(this.state.active)).call('read',{extents:[e]});
+     check(b instanceof Uint8Array&&b.length===e.bytes&&await digest(b)===k.slice(4),'object integrity failure: '+k);
+     const n=b.length,[next]=await (await this.log(target)).call('append',{values:[b]},[b.buffer]);
+     await this.saveManifest({...this.state,job:{...this.state.job,cursor:k}},[k],t=>t.put(k,{format:marker,...next,slot:target}));
+     moved++;bytesCopied+=n;
+    }
+   }
+   if(this.state.job.phase==='cleanup'){
+    abort();const {target}=this.state.job;
+    await (await this.log(this.state.active)).call('reset');
+    await this.saveManifest({format:v2,active:target,job:null});
+   }
+   const after=await this.logBytes();return {done:!this.state.job,moved,bytesCopied,before,after,reclaimedBytes:before-after,compaction:this.state.job};
+  });
+ }
  async close(){
   if(this.closed)return;this.closed=true;
-  try{await this.tail;await this.channel.call('close')}finally{this.channel.terminate();this.meta.close();this.release();await this.lifetime}
+  try{await this.tail;for(const ch of this.channels.values())await ch.call('close')}finally{for(const ch of this.channels.values())ch.terminate();this.meta.close();this.release();await this.lifetime}
  }
 }
