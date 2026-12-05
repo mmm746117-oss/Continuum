@@ -44,7 +44,13 @@ export async function readResponse(raw,id,bytes){
 // Read at most a configured frame size, without trusting Content-Length.
 export async function readBounded(stream,max){
  check(stream&&Number.isSafeInteger(max)&&max>0,'invalid stream limit');
- const parts=[];let size=0;
- for await(const part of stream){const b=part instanceof Uint8Array?part:new Uint8Array(part);size+=b.length;check(size<=max,'frame too large');parts.push(b)}
- const out=new Uint8Array(size);let pos=0;for(const b of parts){out.set(b,pos);pos+=b.length}return out;
+ // Bound retained allocation even if a peer fragments the body into tiny chunks.
+ let out=new Uint8Array(Math.min(4096,max)),size=0;
+ for await(const part of stream){
+  const b=part instanceof Uint8Array?part:new Uint8Array(part),next=size+b.length;
+  check(next<=max,'frame too large');
+  if(next>out.length){const grown=new Uint8Array(Math.min(max,Math.max(next,2*out.length)));grown.set(out.subarray(0,size));out=grown}
+  out.set(b,size);size=next;
+ }
+ return out.subarray(0,size);
 }
