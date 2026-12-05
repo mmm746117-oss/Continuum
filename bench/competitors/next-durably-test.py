@@ -17,11 +17,15 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 next_url='http://127.0.0.1:4174/next-protocol.html'
 durably_url='http://127.0.0.1:4174/durably-protocol.html'
 storage_only=os.environ.get('NEXT_TERRAIN_STORAGE')=='1'
+overlap_only=os.environ.get('NEXT_TERRAIN_OVERLAP')=='1'
+assert not overlap_only or storage_only
 backend_arms={'next-fused-raw':'raw','next-fused-opfs':'opfs','next-fused-opfs-worker':'opfs-worker'}
-out=ROOT/'next/results'/('durably-storage.json' if storage_only else 'durably-terrain.json')
+if overlap_only:backend_arms.update({'next-fused-opfs-overlap':'opfs','next-fused-idb-overlap':'idb'})
+out=ROOT/'next/results'/('durably-overlap.json' if overlap_only else 'durably-storage.json' if storage_only else 'durably-terrain.json')
 out.parent.mkdir(parents=True,exist_ok=True)
 data={'scope':'Next IndexedDB standard adapter vs immutable-fixture optimized adapter vs fused graph traversal adapter vs indexed graph adapter vs fused indexed adapter vs actual Durably 0.17.0 SQLocal OPFS; same terrain bytes and 8 MiB managed budget, one compute task at a time, graceful persistent-context close at equal number of acknowledged output computations (Next after commit, Durably before next commit); distinct lease, verification, reservation and commit semantics; not formal M0 qualification','trials':[],'seed':20261205,'repetitions':5}
 if storage_only:data['scope']='Matched cold and unchanged terrain trials: fused resident graph on typed/raw IDB, OPFS main/worker SHA256, actual Durably; same 8 MiB managed budget, distinct semantics and independent byte oracle. No recovery measurements in this experiment.'
+if overlap_only:data['scope']='Matched cold and warm terrain trials, fused resident graph on typed IDB and OPFS with and without bounded verification overlap; actual Durably baseline, same managed budget and independent byte oracle; no recovery measurements.'
 def save():out.write_text(json.dumps(data,indent=2)+'\n')
 def expect(v,g):
     ref=oracle['generations'][g]
@@ -38,6 +42,7 @@ def launch(p,profile,kind,fault=False,at=3):
         if kind in ('next-fused','next-paged-fused'):url+='&fused=1'
         if kind in ('next-paged','next-paged-fused'):url+='&paged=1'
         if kind in backend_arms:url+='?optimized=1&fused=1&backend='+backend_arms[kind]
+        if kind.endswith('-overlap'):url+='&overlap=1'
         if fault:url+=f'{"&" if "?" in url else "?"}fault={"after-commit" if kind.startswith("next") else "before"}&at={at}'
         page.goto(url)
         page.wait_for_function('window.terrainReady || window.terrainResult',timeout=60000)
@@ -80,6 +85,8 @@ def record(page,kind,g,result,t,op,done,trial,scenario,previous=0):
         assert result['optimized']==(kind in ('next-opt','next-fused','next-paged','next-paged-fused') or kind in backend_arms),result
         assert result['fused']==(kind in ('next-fused','next-paged-fused') or kind in backend_arms),result
         assert result['backend']==backend_arms.get(kind,'idb'),result
+        assert result['overlapVerification']==kind.endswith('-overlap'),result
+        if kind.endswith('-overlap'):assert result['build']['overlappedVerificationBatches']>0,result
         if kind=='next-fused-opfs-worker':assert result['build']['workerVerifiedObjects']>0,result
         assert result['paged']==(kind in ('next-paged','next-paged-fused')),result
         assert result['planReused']==((kind in ('next-opt','next-fused','next-paged','next-paged-fused') or kind in backend_arms) and scenario=='warm-repeat'),result
@@ -120,7 +127,7 @@ try:
             with urllib.request.urlopen(durably_url,timeout=1), urllib.request.urlopen(next_url,timeout=1):break
         except OSError:time.sleep(1)
     else:raise RuntimeError('Vite did not start')
-    order=['next-fused',*backend_arms,'durably'] if storage_only else ['next','next-opt','next-fused','next-paged','next-paged-fused','durably']
+    order=['next-fused','next-fused-idb-overlap','next-fused-opfs','next-fused-opfs-overlap','durably'] if overlap_only else ['next-fused',*backend_arms,'durably'] if storage_only else ['next','next-opt','next-fused','next-paged','next-paged-fused','durably']
     phases=['uninterrupted','warm-repeat'] if storage_only else ['uninterrupted','resume-base','resume-edit','warm-repeat']
     random.Random(data['seed']).shuffle(order)
     with sync_playwright() as p:
