@@ -18,7 +18,8 @@ try{
  const expected=oracle.digest('hex');
  store=await SQLiteStore.open(join(dir,'cache.sqlite'));source=await openFileSource(src);
  const engine=new StreamEngine(store,'scan-timing'),cold=await engine.buildStream(source,opts);assert(cold.published);
- const timed=async(arm,trial,record=true,grouped=false,target=report.rows)=>{
+ const timed=async(arm,trial,record=true,grouped=false,target=report.rows,nativeMetadataHash=false)=>{
+  store.nativeMetadataHash=nativeMetadataHash;
   store.groupedReads=grouped;
   const dst=join(dir,'output.bin');const start=performance.now();let build,receipt;
   ({build,receipt}=await buildAndExportStream(engine,source,dst,{...opts,scanConcurrency:arm}));
@@ -26,11 +27,12 @@ try{
   assert(!build.published&&build.computed===0&&build.reused===2*size/chunkBytes&&build.generation===cold.generation);
   assert.equal(receipt.sha256,expected);assert.equal(receipt.bytes,size);
   assert(receipt.fused&&receipt.additionalPayloadReads===0&&build.visitedUnchanged);
+  assert(nativeMetadataHash?build.nativeMetadataHashes>0:build.nativeMetadataHashes===0);
   assert.equal(build.scannedBytes,size);assert.equal(build.scanMaxConcurrent,arm);assert.equal(build.verifiedObjects,2*size/chunkBytes);assert(build.peakManagedBytes<=opts.budgetBytes);
   const actual=createHash('sha256');let bytes=0;
   for await(const b of createReadStream(dst)){actual.update(b);bytes+=b.length}
   assert.equal(bytes,size);assert.equal(actual.digest('hex'),expected);await unlink(dst);
-  if(record)target.push({arm,trial,grouped,wallMs,scanMs:build.scanMs,buildMs:build.buildMs,scanMaxConcurrent:build.scanMaxConcurrent,scanBatches:build.scanBatches,verifiedObjects:build.verifiedObjects,scannedBytes:build.scannedBytes,sha256:receipt.sha256});
+  if(record)target.push({arm,trial,grouped,nativeMetadataHash,nativeMetadataHashes:build.nativeMetadataHashes,wallMs,scanMs:build.scanMs,buildMs:build.buildMs,scanMaxConcurrent:build.scanMaxConcurrent,scanBatches:build.scanBatches,verifiedObjects:build.verifiedObjects,scannedBytes:build.scannedBytes,sha256:receipt.sha256});
  };
  const arms=[1,4,8];
  for(const arm of arms)await timed(arm,-1,false);
@@ -50,6 +52,23 @@ try{
  for(const grouped of [false,true])await timed(4,-1,false,grouped);
  for(let i=0;i<5;i++)for(const grouped of i%2?[true,false]:[false,true])await timed(4,i,true,grouped,report.groupedRows);
  const groupedSummary=Object.fromEntries([false,true].map(g=>[g?'grouped':'point',Object.fromEntries(['wallMs','scanMs','buildMs'].map(k=>[k,report.groupedRows.filter(r=>r.grouped===g).map(r=>r[k]).sort((a,b)=>a-b)[2]]))]));
- report={...report,pass:true,sha256:expected,summary,groupedSummary};
+ // Same publication, same payload hashes, only metadata dispatch differs.
+ report.metadataRows=[];
+ for(const native of [false,true])await timed(4,-1,false,false,report.metadataRows,native);
+ for(let i=0;i<5;i++)for(const native of i%2?[true,false]:[false,true])await timed(4,i,true,false,report.metadataRows,native);
+ const metadataSummary=Object.fromEntries([false,true].map(g=>[g?'native':'webcrypto',Object.fromEntries(['wallMs','scanMs','buildMs'].map(k=>[k,report.metadataRows.filter(r=>r.nativeMetadataHash===g).map(r=>r[k]).sort((a,b)=>a-b)[2]]))]));
+ // Cold native publication must be readable by the default implementation.
+ store.nativeMetadataHash=true;const other=new StreamEngine(store,'native-metadata-cold');
+ const published=await other.buildStream(source,opts);assert(published.published&&published.nativeMetadataHashes>0);
+ assert.equal(published.identity,cold.identity);
+ store.nativeMetadataHash=false;const repeat=await other.buildStream(source,opts);
+ assert(!repeat.published&&repeat.generation===published.generation&&repeat.verifiedObjects===2*size/chunkBytes);
+ // Tampering with a stored object must be rejected even with native metadata hashing.
+ const key=keys[0],original=await store.read(key),bad=original.slice();bad[0]^=1;
+ await store.atomic([key],t=>t.put(key,bad));
+ store.nativeMetadataHash=true;
+ try{await assert.rejects(()=>engine.buildStream(source,opts),/object integrity failure/)}
+ finally{await store.atomic([key],t=>t.put(key,original))}
+ report={...report,pass:true,sha256:expected,summary,groupedSummary,metadataSummary};
 }catch(e){report={...report,error:String(e),stack:e.stack};process.exitCode=1}
 finally{await source?.close();store?.close();await rm(dir,{recursive:true,force:true});await mkdir('next/results',{recursive:true});await writeFile('next/results/native-scan.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))}
