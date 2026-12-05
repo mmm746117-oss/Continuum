@@ -1,0 +1,27 @@
+name: Continuum Next million-node indexed graph
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - '.github/workflows/next-paged-million.yml'
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NEXT_PAGED_NODES: '1000000'
+      NEXT_PAGED_CONCURRENCY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node next/tests/paged-scale.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-paged-million
+          path: next/results/paged-scale.json
