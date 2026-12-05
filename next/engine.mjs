@@ -58,13 +58,15 @@ export class NextEngine{
   check(!this.busy,'engine busy');
   return this.store.atomic([this.key,GC_KEY],t=>{requireWritable(t);const s=state(t.get(this.key));if(s.pending?.identity!==identity)return false;check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');t.put(this.key,{...s,epoch:s.epoch+1,pending:null});return true});
  }
- async build(plan,{budgetBytes=32*1048576,concurrency=4,signal,onProgress}={}){
+ async build(plan,{budgetBytes=32*1048576,concurrency=4,signal,onProgress,onVerifiedOutput}={}){
   check(!this.busy,'engine busy');this.busy=true;
-  try{return await this._build(plan,{budgetBytes,concurrency,signal,onProgress})}finally{this.busy=false}
+  try{return await this._build(plan,{budgetBytes,concurrency,signal,onProgress,onVerifiedOutput})}finally{this.busy=false}
  }
- async _build(plan,{budgetBytes,concurrency,signal,onProgress}){
+ async _build(plan,{budgetBytes,concurrency,signal,onProgress,onVerifiedOutput}){
+  check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16),'invalid scheduler limits');
   const p=await prepare(plan),store=this.store,key=this.key,nodes=p.nodes;
+  if(onVerifiedOutput)check(p.outputs.every((v,i)=>i===0||v>p.outputs[i-1]),'fused graph outputs must be in topological order');
   // Preflight every reservation before creating a durable frontier.
   for(const n of nodes)check(reserve(n,nodes)<=budgetBytes,'managed reservation rejected: '+n.id);
   abort(signal);
@@ -74,7 +76,8 @@ export class NextEngine{
   check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
   // Read metadata in bounded windows, validate each entry in topological order,
   // then hash every distinct payload in a budgeted window. No trusted-cache shortcut.
-  async function verifyRange(count,compare=false){
+  let visitedOutputs=0;
+  async function verifyRange(count,compare=false,visit){
    for(let offset=0;offset<count;){
     abort(signal);let end=offset,bytes=0;
     while(end<count&&end-offset<128){
@@ -103,16 +106,37 @@ export class NextEngine{
      const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===size&&await digest(v)===d,'object integrity failure: '+d);
     }));
     const failed=checks.find(r=>r.status==='rejected');if(failed)throw failed.reason;
-    verificationBatches++;verifiedObjects+=objects.size;offset=end;
+    verificationBatches++;verifiedObjects+=objects.size;
+    if(visit){
+     while(visitedOutputs<p.outputs.length&&p.outputs[visitedOutputs]<end){
+      abort(signal);const i=p.outputs[visitedOutputs++];check(i>=offset,'invalid fused output order');
+      const e=metadata.get(keys[i-offset]);
+      // Separate copy for each callback, including duplicate content and transfer.
+      await visit(Object.freeze({...e}),payloads.get(objectKey(e.digest)).slice());
+     }
+    }
+    offset=end;
    }
   }
-  await verifyRange(initial);
   if(!claimed.pending){
-   const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length,'invalid published header');
-   let outputCount=0;for await(const i of outputIndices(store,g,header,hash)){check(i===p.outputs[outputCount++],'published output mismatch')}check(outputCount===p.outputs.length,'published output count');
-   abort(signal);const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
-   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,readOnlyWarm,published:false};
+   // A fused visitor stages bytes until the full verification and root fence
+   // succeed. Normal warm builds retain their zero-write path.
+   const pin=onVerifiedOutput?'pin:'+crypto.randomUUID():null;
+   if(pin)await store.atomic([key,GC_KEY,pin],t=>{
+    requireWritable(t);const live=state(t.get(key));
+    check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===p.identity&&!live.pending,'stale root');
+    check(t.get(pin)===null,'pin collision');t.put(pin,{generation:g,identity:p.identity});
+   });
+   try{
+    const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length,'invalid published header');
+    let outputCount=0;for await(const i of outputIndices(store,g,header,hash)){abort(signal);check(i===p.outputs[outputCount++],'published output mismatch')}check(outputCount===p.outputs.length,'published output count');
+    await verifyRange(initial,false,onVerifiedOutput);
+    if(onVerifiedOutput)check(visitedOutputs===p.outputs.length,'fused output count mismatch');
+    abort(signal);const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===p.identity&&!live.pending,'stale root');
+    return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,readOnlyWarm:readOnlyWarm&&!pin,visitedUnchanged:!!pin,visitedOutputs,published:false};
+   }finally{if(pin)await store.atomic([pin],t=>t.remove(pin),{writeOnly:[pin]})}
   }
+  await verifyRange(initial);
   async function lookup(keys){
    const list=[...new Set(keys)],values=new Map();
    for(let offset=0;offset<list.length;offset+=512){
