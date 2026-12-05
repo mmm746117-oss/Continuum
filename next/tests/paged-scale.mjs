@@ -53,9 +53,21 @@ try{
   });
   assert.equal(i,groups);const sha256=actual.digest('hex');assert.equal(sha256,oracle.digest('hex'));return {outputs:i,bytes:i*4,sha256};
  });
- const warm=await time('unchanged',()=>e.buildPaged(p,{budgetBytes,concurrency}));
+ const warm=await time('unchanged',()=>e.buildPaged(p,{budgetBytes,concurrency,verifyWindow:8}));
  assert(!warm.published&&warm.computed===0&&warm.staged===0&&warm.reused===count&&warm.verifiedObjects===count&&warm.digestIndexBytes===0&&warm.peakManagedBytes<=budgetBytes);
  assert.equal(warm.generation,r.generation);
+ assert(warm.verificationBatches<count&&warm.verifiedPayloadReads<=count);
+ if(count===100000&&concurrency===1){
+  const timings=[];
+  for(let trial=0;trial<3;trial++)for(const verifyWindow of trial%2?[8,1]:[1,8]){
+   const t=performance.now(),x=await e.buildPaged(p,{budgetBytes,concurrency,verifyWindow});
+   assert(!x.published&&x.identity===warm.identity&&x.generation===warm.generation&&x.verifiedObjects===count&&x.reused===count&&x.peakManagedBytes<=budgetBytes);
+   timings.push({trial,verifyWindow,elapsedMs:performance.now()-t,verificationBatches:x.verificationBatches,verifiedPayloadReads:x.verifiedPayloadReads});
+  }
+  const median=a=>[...a].sort((x,y)=>x-y)[1];
+  report.verificationComparison={timings,summary:Object.fromEntries([1,8].map(w=>[w,median(timings.filter(x=>x.verifyWindow===w).map(x=>x.elapsedMs))]))};
+  console.log('VERIFICATION COMPARISON',JSON.stringify(report.verificationComparison));
+ }
  store.close();store=null;report={...report,pass:true,descriptorBytes:(await stat(file)).size,dbBytes:(await stat(db)).size};
 }catch(e){report={...report,error:String(e),stack:e.stack};process.exitCode=1}
 finally{await handle?.close();store?.close();await rm(dir,{recursive:true,force:true});await mkdir('next/results',{recursive:true});await writeFile('next/results/paged-scale.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))}
