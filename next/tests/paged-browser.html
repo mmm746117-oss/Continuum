@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore} from '../idb.mjs';
+import {pagedSuite} from './paged-contracts.mjs';
+let store;try{store=await BrowserStore.open('paged-'+crypto.randomUUID());window.results=await pagedSuite(store)}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{store?.close()}
+</script>
