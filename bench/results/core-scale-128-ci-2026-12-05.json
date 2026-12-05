@@ -1,0 +1,19 @@
+{
+  "scope": "desktop Chromium synthetic XOR transform",
+  "run": 47461638923,
+  "commit": "20afa9e21ef5b7a5009f5499f56a067b5fe64fe8",
+  "bytes": 134217728,
+  "chunks": 256,
+  "checkpoint": 129,
+  "sourceSha256": "749b831c1f2c78dd6abdcd35d7ccaa2f2d37e3a3b02f87a053877976f960c418",
+  "editedSourceSha256": "dd20469f4737c370f0140047cd392da06f9c1fc3063b78eb075db7dd4ca20ceb",
+  "outputSha256": "24bde8ec960ad80dfb12382800d4dbc92833dda0b351a51041fd7f855ed527f9",
+  "editedOutputSha256": "6c7033caee4a781c565dfbac728eace2521a91f07ec6565d9184e3df898f7d8c",
+  "scanPeak": 2101248,
+  "buildPeak": 4198400,
+  "editComputed": 1,
+  "repeatComputed": 0,
+  "deleted": 2,
+  "elapsedMs": 30977.8,
+  "limitations": "cooperative buffer reservation, not total RAM; synthetic cancellation, not physical process death; no original flagship qualification"
+}

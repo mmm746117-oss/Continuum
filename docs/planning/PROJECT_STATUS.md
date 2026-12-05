@@ -146,3 +146,6 @@ E2 first suite 47460956417 passed (18 checks plus metrics); original regression 
 
 ## Core Studio and scale
 Asset ZIP/local SDK CI 47461283115 passed, original regression 47461283110 passed. Added browser-based Core Studio with actual file selection, worker builds, persistent resume, cancel, inspect, discard, reclaim, export and one-tap isolated five-case self-test; added UI regression with independent ZIP extraction, and separate 128 MiB/256 chunk transform CI with Python stream digests. Deployment gated on UI regression. CI pending; no manual test required; no new native app or public SDK release.
+
+## 128 MiB and Studio passed; 512 MiB synthetic scale added
+Core API 47461638923, original regression 47461638780 and deployment 47461638768 passed. Studio sample build/ZIP, 5 self-tests/report passed. 128 MiB/256 chunks, checkpoint129, scan 2101248, build 4198400 peak declared bytes, one edited chunk, zero repeat compute, independent Python source/output digests, 30977.8 ms whole test. Recorded `bench/results/core-scale-128-ci-2026-12-05.json`. Shared limit 2048, separate 512 MiB synthetic test pending. No native or physical Core test, no public release, original M0 HOLD unchanged.

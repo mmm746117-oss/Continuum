@@ -1,8 +1,7 @@
 import type {Node,Plan} from './types.js';
 const ID=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const DIGEST=/^[a-f0-9]{64}$/;
-const MAX_NODES=1024;
-const MAX_NODE_BYTES=64*1024*1024;
+import {MAX_PLAN_NODES as MAX_NODES,MAX_NODE_BYTES} from './limits.js';
 export async function sha256(b: Uint8Array):Promise<string>{
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 }

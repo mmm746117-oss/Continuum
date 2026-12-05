@@ -2,6 +2,7 @@ import type {Continuum} from './index.js';
 import type {Plan,Node,Manifest} from './types.js';
 import {sha256} from './plan.js';
 import {StreamSHA256} from './stream-hash.js';
+import {MAX_PLAN_NODES,MAX_NODE_BYTES} from './limits.js';
 const cancelled=(signal?:AbortSignal)=>{if(signal?.aborted)throw new DOMException('operation cancelled','AbortError')};
 export interface BlobTransform {
  operator:string;version:string;config:string;scratchBytes?:number;
@@ -15,9 +16,9 @@ export interface BlobPlanOptions {
 /** Scan immutable Blob slices, never materialize the entire file. Caller-owned Blob memory is excluded. */
 export async function planBlobTransform(blob:Blob,transform:BlobTransform,options:BlobPlanOptions):Promise<{plan:Plan;sourceSha256:string;chunks:number;peakManagedBytes:number}>{
  const chunk=options.chunkBytes??512*1024,scratch=transform.scratchBytes??0;
- if(!Number.isSafeInteger(chunk)||chunk<1||chunk>64*1024*1024||!Number.isSafeInteger(scratch)||scratch<0||scratch>64*1024*1024||!Number.isSafeInteger(blob.size)||blob.size<1)throw Error('invalid blob or chunk size');
+ if(!Number.isSafeInteger(chunk)||chunk<1||chunk>MAX_NODE_BYTES||!Number.isSafeInteger(scratch)||scratch<0||scratch>MAX_NODE_BYTES||!Number.isSafeInteger(blob.size)||blob.size<1)throw Error('invalid blob or chunk size');
  const chunks=Math.ceil(blob.size/chunk);
- if(chunks>512)throw Error('blob plan exceeds 512 chunks / 1024 nodes');
+ if(chunks>MAX_PLAN_NODES/2)throw Error('blob plan exceeds '+MAX_PLAN_NODES/2+' chunks / '+MAX_PLAN_NODES+' nodes');
  if(!Number.isSafeInteger(options.budgetBytes)||options.budgetBytes<1||8*Math.min(chunk,blob.size)+scratch+4096>options.budgetBytes)throw Error('managed reservation rejected for chunk transform');
  const {operator,version,config,transform:compute}=transform;
  if(typeof compute!=='function'||typeof operator!=='string'||!operator.length||operator.length>1024||typeof version!=='string'||!version.length||version.length>1024||typeof config!=='string'||!config.length||config.length>800)throw Error('invalid blob transform identity');

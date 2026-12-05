@@ -1,4 +1,5 @@
 import type {Entry,Manifest} from './types.js';
+import {MAX_PLAN_NODES} from './limits.js';
 export interface Pending {identity:string;token:string;entries:Entry[]}
 export interface State {format:'continuum-core-v1';epoch:number;root:Manifest|null;pending:Pending|null}
 export interface Payload {bytes:Uint8Array;digest:string}
@@ -81,7 +82,7 @@ export async function releasePin(db:IDBDatabase,token:string):Promise<void>{
 }
 export interface CleanupResult {scanned:number;deleted:number;protectedPins:number;nextAfter:string|null}
 function protect(entries:Entry[],keys:Set<string>){
- if(!Array.isArray(entries)||entries.length>1024)throw Error('invalid protected manifest');
+ if(!Array.isArray(entries)||entries.length>MAX_PLAN_NODES)throw Error('invalid protected manifest');
  for(const e of entries){if(!e||typeof e.key!=='string'||!e.key.length)throw Error('invalid protected key');keys.add(e.key)}
 }
 /** Bounded key-only sweep. Root, frontier and reader pins are observed inside the deletion transaction. */

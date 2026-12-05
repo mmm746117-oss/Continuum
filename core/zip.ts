@@ -1,10 +1,11 @@
 import type {Plan,SourceNode} from './types.js';
 import {sha256} from './plan.js';
 import {StreamSHA256} from './stream-hash.js';
+import {MAX_PLAN_NODES,MAX_NODE_BYTES} from './limits.js';
 export interface AssetInput {path:string;blob:Blob}
 export interface AssetPackOptions {budgetBytes:number;chunkBytes?:number;signal?:AbortSignal;onScan?:(done:number,total:number)=>void|Promise<void>}
 export interface AssetRecord {path:string;bytes:number;sha256:string;crc32:number}
-const encoder=new TextEncoder(), MAX_FILES=128,MAX_NODES=1024,MAX_U32=0xffffffff;
+const encoder=new TextEncoder(), MAX_FILES=128,MAX_NODES=MAX_PLAN_NODES,MAX_U32=0xffffffff;
 const table=Uint32Array.from({length:256},(_,n)=>{let x=n;for(let i=0;i<8;i++)x=(x>>>1)^((x&1)?0xedb88320:0);return x>>>0});
 function crc(c:number,b:Uint8Array){for(const x of b)c=(c>>>8)^table[(c^x)&255];return c>>>0}
 function cancelled(signal?:AbortSignal){if(signal?.aborted)throw new DOMException('asset scan cancelled','AbortError')}
@@ -34,7 +35,7 @@ async function literal(id:string,bytes:Uint8Array):Promise<SourceNode>{
 export async function planAssetPack(inputs:readonly AssetInput[],options:AssetPackOptions):Promise<{plan:Plan;assets:AssetRecord[];zipBytes:number;peakScanManagedBytes:number}>{
  if(!Array.isArray(inputs)||!inputs.length||inputs.length>MAX_FILES)throw Error('asset count must be 1..128');
  const chunk=options.chunkBytes??512*1024,budget=options.budgetBytes;
- if(!Number.isSafeInteger(chunk)||chunk<1||chunk>64*1024*1024||!Number.isSafeInteger(budget)||budget<1)throw Error('invalid chunk or budget');
+ if(!Number.isSafeInteger(chunk)||chunk<1||chunk>MAX_NODE_BYTES||!Number.isSafeInteger(budget)||budget<1)throw Error('invalid chunk or budget');
  const items=inputs.map(x=>({path:validPath(x.path),blob:x.blob})).sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  const names=new Set<string>(),ids=new Set<string>();let total=0,nodesNeeded=1,headerBytes=22;
  for(const item of items){
@@ -44,7 +45,7 @@ export async function planAssetPack(inputs:readonly AssetInput[],options:AssetPa
   headerBytes+=76+2*encoder.encode(item.path).length;
  }
  for(const name of names){const parts=name.split('/');for(let i=1;i<parts.length;i++)if(names.has(parts.slice(0,i).join('/')))throw Error('file and directory path conflict')}
- if(nodesNeeded>MAX_NODES)throw Error('asset plan exceeds 1024 nodes');
+ if(nodesNeeded>MAX_NODES)throw Error('asset plan exceeds '+MAX_NODES+' nodes');
  // Retained headers + scan work buffers (metadata objects and caller Blob backing storage excluded).
  const scanPeak=4*Math.min(chunk,Math.max(...items.map(x=>x.blob.size)))+4*headerBytes+4096;
  if(scanPeak>budget)throw Error('managed reservation rejected for asset scan');
