@@ -37,5 +37,35 @@ export async function warmSuite(store){
   finally{await store.atomic([key],t=>t.put(key,old))}
   check(!(await graph.build(p,opts)).published);
  });
+ await run('Fused graph verification preserves output order, bytes and bounded reads',async()=>{
+  const p=await planChunks(blob,opts),e=new NextEngine(store,'fused-graph');
+  await e.build(p,opts);
+  let reads=0,offset=0;
+  const proxy={read:k=>store.read(k),readMany:async keys=>{reads+=keys.filter(k=>k.startsWith('obj:')).length;return store.readMany(keys)},atomic:(...a)=>store.atomic(...a)};
+  const g=new NextEngine(proxy,'fused-graph');
+  const r=await g.build(p,{...opts,onVerifiedOutput:(entry,buf)=>{
+   check(entry.id===p.outputs[offset/1024],'output order');
+   for(let j=0;j<buf.length;j++)check(buf[j]===(b[offset+j]^165),'byte oracle');
+   offset+=buf.length;buf.fill(0);
+  }});
+  check(offset===b.length&&r.visitedUnchanged&&r.visitedOutputs===p.outputs.length&&!r.published);
+  check(reads===r.verifiedObjects&&r.peakManagedBytes<=opts.budgetBytes,'extra payload reads or budget');
+  check(!(await g.build(p,opts)).published);
+  check((await store.scanKeys('pin:')).length===0,'pin leak');
+  return {reads,metrics:r};
+ });
+ await run('Fused visitor failure, cancellation, corruption and unordered plans fail closed',async()=>{
+  const e=new NextEngine(store,'fused-graph'),p=await planChunks(blob,opts);
+  await reject(()=>e.build(p,{...opts,onVerifiedOutput:()=>{throw Error('visitor failed')}}),/visitor failed/);
+  const controller=new AbortController();
+  await reject(()=>e.build(p,{...opts,signal:controller.signal,onVerifiedOutput:()=>controller.abort()}),/AbortError/);
+  await reject(()=>e.build({...p,outputs:[...p.outputs].reverse()},{...opts,onVerifiedOutput:()=>{}}),/topological order/);
+  const g=(await e.inspect()).root.generation,entry=await store.read('entry:'+g+':0'),key='obj:'+entry.digest,old=await store.read(key),bad=old.slice();bad[0]^=1;
+  await store.atomic([key],t=>t.put(key,bad));
+  try{await reject(()=>e.build(p,{...opts,onVerifiedOutput:()=>{}}),/object integrity failure/)}
+  finally{await store.atomic([key],t=>t.put(key,old))}
+  check((await store.scanKeys('pin:')).length===0,'pin leak');
+  check(!(await e.build(p,opts)).published);
+ });
  return rows;
 }
