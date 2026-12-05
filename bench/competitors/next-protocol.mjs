@@ -65,7 +65,7 @@ window.startTerrain=async(g)=>{
   let fusedBytes=0;const fusedHashes=[];
   const onVerifiedOutput=fused?async(e,b)=>{
    const i=fusedHashes.length,c=outputs[i];
-   if(!c||e.id!==id(c)||b.length!==byteSize(c)||e.digest!==oracle.generations[g].tiles[i].sha256)throw Error('fused output oracle mismatch');
+   if(!c||e.id!==(paged?'node-'+(source.length+i):id(c))||b.length!==byteSize(c)||e.digest!==oracle.generations[g].tiles[i].sha256)throw Error('fused output oracle mismatch');
    fusedBytes+=b.length;fusedHashes.push({key:key(c),sha256:e.digest});
   }:undefined;
   const r=await (paged?engine.buildPaged.bind(engine):engine.build.bind(engine))(p,{budgetBytes:budget,concurrency:1,onVerifiedOutput,onProgress:async x=>{
