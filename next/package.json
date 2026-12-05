@@ -8,9 +8,21 @@
     "node": ">=22.13.0"
   },
   "exports": {
-    ".": "./sdk.mjs",
-    "./native": "./native-sdk.mjs",
-    "./browser": "./browser-sdk.mjs"
+    ".": {
+      "types": "./sdk.d.mts",
+      "import": "./sdk.mjs",
+      "default": "./sdk.mjs"
+    },
+    "./native": {
+      "types": "./native-sdk.d.mts",
+      "import": "./native-sdk.mjs",
+      "default": "./native-sdk.mjs"
+    },
+    "./browser": {
+      "types": "./browser-sdk.d.mts",
+      "import": "./browser-sdk.mjs",
+      "default": "./browser-sdk.mjs"
+    }
   },
   "bin": {
     "continuum-next": "./cli.mjs",
@@ -18,9 +30,11 @@
   },
   "files": [
     "*.mjs",
-    "README.md"
+    "README.md",
+    "*.d.mts"
   ],
   "scripts": {
     "test": "node tests/native.mjs"
-  }
+  },
+  "types": "./sdk.d.mts"
 }
