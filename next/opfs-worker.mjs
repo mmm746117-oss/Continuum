@@ -21,6 +21,18 @@ self.onmessage=async({data:m})=>{
    if(m.op==='read'){
     check(Array.isArray(m.extents)&&m.extents.length<=512,'invalid read batch');
     result=m.extents.map(e=>readAt(e.offset,e.bytes));transfer=result.map(b=>b.buffer);
+   }else if(m.op==='verify'){
+    check(Array.isArray(m.extents)&&m.extents.length<=512,'invalid verification batch');
+    const tasks=m.extents.map(async e=>{
+     check(typeof e.digest==='string'&&/^[a-f0-9]{64}$/.test(e.digest)&&typeof e.retain==='boolean','invalid verification request');
+     const b=readAt(e.offset,e.bytes),raw=new Uint8Array(await crypto.subtle.digest('SHA-256',b));
+     const hex=Array.from(raw,x=>x.toString(16).padStart(2,'0')).join('');
+     check(hex===e.digest,'object integrity failure: '+e.digest);
+     return {digest:e.digest,bytes:e.bytes,value:e.retain?b:null};
+    });
+    const settled=await Promise.allSettled(tasks),failure=settled.find(x=>x.status==='rejected');
+    if(failure)throw failure.reason;
+    result=settled.map(x=>x.value);transfer=result.filter(x=>x.value!==null).map(x=>x.value.buffer);
    }else if(m.op==='append'){
     check(Array.isArray(m.values)&&m.values.length<=512,'invalid append batch');
     result=[];
