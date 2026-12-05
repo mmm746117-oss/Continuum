@@ -39,7 +39,8 @@ class Channel{
 // enforced by Web Locks for its lifetime plus the exclusive OPFS sync handle.
 // All operations serialized, so IDB references are a consistent snapshot.
 export class OpfsStore{
- static async open(name){
+ static async open(name,{verifyInWorker=false}={}){
+  check(typeof verifyInWorker==='boolean','invalid verifyInWorker option');
   check(typeof name==='string'&&/^[A-Za-z0-9._-]{1,64}$/.test(name),'invalid OPFS store name');
   const caps=opfsCapabilities();check(Object.values(caps).every(Boolean),'OPFS or Web Locks unavailable: '+JSON.stringify(caps));
   let release,ready,failed;
@@ -55,10 +56,10 @@ export class OpfsStore{
    const old=await meta.read(sentinel);
    if(old===null){check(size===0,'OPFS payload log without metadata; explicit recovery required');await meta.atomic([sentinel],t=>t.put(sentinel,{format:marker}))}
    const state=manifest(old??{format:marker});
-   return new OpfsStore(meta,channel,release,lifetime,name,state);
+   return new OpfsStore(meta,channel,release,lifetime,name,state,verifyInWorker);
   }catch(e){channel?.terminate();meta?.close();release();await lifetime;throw e}
  }
- constructor(meta,channel,release,lifetime,name,state){this.name=name;this.state=state;this.channels=new Map([[0,channel]]);this.meta=meta;this.channel=channel;this.release=release;this.lifetime=lifetime;this.tail=Promise.resolve();this.closed=false;this.readBatches=0;this.payloadReads=0;this.appendedBytes=0}
+ constructor(meta,channel,release,lifetime,name,state,verifyInWorker=false){this.verifyInWorker=verifyInWorker;this.workerVerifiedObjects=0;this.workerReturnedBytes=0;this.name=name;this.state=state;this.channels=new Map([[0,channel]]);this.meta=meta;this.channel=channel;this.release=release;this.lifetime=lifetime;this.tail=Promise.resolve();this.closed=false;this.readBatches=0;this.payloadReads=0;this.appendedBytes=0}
  enqueue(fn){check(!this.closed,'OPFS store closed');const p=this.tail.then(fn);this.tail=p.catch(()=>{});return p}
  async log(slot){
   check(validSlot(slot),'invalid OPFS log slot');
@@ -95,6 +96,32 @@ export class OpfsStore{
   check(Array.isArray(keys)&&keys.length<=512,'invalid read batch');
   return this.enqueue(async()=>this.decode(await this.metadata([...new Set(keys)])));
  }
+ // Trusted local storage adapter, optional. Every requested object is read and
+ // hashed in the exclusive worker; only explicitly retained bytes cross to JS.
+ async readVerifiedObjects(requirements,retain){
+  check(this.verifyInWorker===true&&requirements instanceof Map&&requirements.size<=512&&retain instanceof Set,'invalid worker verification request');
+  for(const [d,n] of requirements)check(typeof d==='string'&&/^[a-f0-9]{64}$/.test(d)&&Number.isSafeInteger(n)&&n>=1&&n<=64*1048576,'invalid verification requirement');
+  for(const d of retain)check(requirements.has(d),'invalid retained digest');
+  return this.enqueue(async()=>{
+   const metadata=await this.metadata([...requirements.keys()].map(d=>'obj:'+d)),out=new Map(),groups=[[],[]];
+   for(const [d,n] of requirements){
+    const e=metadata.get('obj:'+d);check(isExtent(e)&&e.bytes===n&&validSlot(e.slot??0),'object integrity failure: '+d);
+    groups[e.slot??0].push({offset:e.offset,bytes:n,digest:d,retain:retain.has(d)});
+   }
+   for(let slot=0;slot<2;slot++){
+    const extents=groups[slot];if(!extents.length)continue;
+    const result=await (await this.log(slot)).call('verify',{extents});
+    check(Array.isArray(result)&&result.length===extents.length,'invalid OPFS verification response');
+    for(let i=0;i<extents.length;i++){
+     const e=extents[i],v=result[i];check(v?.digest===e.digest&&v.bytes===e.bytes,'invalid verified extent');
+     if(e.retain){check(v.value instanceof Uint8Array&&v.value.length===e.bytes,'invalid retained payload');out.set('obj:'+e.digest,v.value);this.workerReturnedBytes+=e.bytes}
+     else check(v.value===null,'unexpected retained payload');
+    }
+    this.readBatches++;this.payloadReads+=extents.length;this.workerVerifiedObjects+=extents.length;
+   }
+   return out;
+  });
+ }
  async scanKeys(prefix,after=null,limit=128){return this.enqueue(()=>this.meta.scanKeys(prefix,after,limit))}
  async atomic(keys,fn,options={}){
   return this.enqueue(async()=>{
@@ -120,7 +147,7 @@ export class OpfsStore{
   });
  }
  async logBytes(){let n=await (await this.log(0)).call('size');if(this.state.format===v2)n+=await (await this.log(1)).call('size');return n}
- async stats(){return this.enqueue(async()=>({backend:'opfs-v1',payloadLogBytes:await this.logBytes(),compaction:this.state.job,activeSlot:this.state.active,appendedBytes:this.appendedBytes,readBatches:this.readBatches,payloadReads:this.payloadReads}))}
+ async stats(){return this.enqueue(async()=>({backend:'opfs-v1',payloadLogBytes:await this.logBytes(),compaction:this.state.job,activeSlot:this.state.active,appendedBytes:this.appendedBytes,workerVerifiedObjects:this.workerVerifiedObjects,workerReturnedBytes:this.workerReturnedBytes,readBatches:this.readBatches,payloadReads:this.payloadReads}))}
  // One verified payload at a time. Each pointer and cursor commit together;
  // source remains intact until every live pointer has moved. No rename needed.
  async compact({maxObjects=128,signal}={}){
