@@ -72,8 +72,9 @@ export class PagedGraphEngine extends NextEngine{
   // Full verification may group consecutive nodes regardless of their
   // dependencies: all entries already exist. Bound both metadata keys and
   // payload buffers, and drain every hash before accepting the next window.
-  async function verifyRange(limit,chain=seed,visit){
-   let nextOutput=visit?await output(0):null;
+  async function verifyRange(limit,chain=seed,visit,publishedHeader){
+   const indices=visit?outputIndices(store,g,publishedHeader,hash):null;
+   let nextOutput=indices?(await indices.next()).value??null:null;
    for(let offset=0;offset<limit;){
     abort(signal);const window=[],keys=new Set();let reserved=0;
     for(let i=offset;i<limit&&window.length<verifyWindow;i++){
@@ -114,7 +115,7 @@ export class PagedGraphEngine extends NextEngine{
       const e=metadata.get(entry(g,nextOutput));
       await visit(Object.freeze({...e}),rows.get(obj(e.digest)).slice());
       visitedOutputs++;const previous=nextOutput;
-      nextOutput=visitedOutputs<outputCount?await output(visitedOutputs):null;
+      nextOutput=(await indices.next()).value??null;
       check(nextOutput===null||nextOutput>previous,'invalid fused output order');
      }
     }
@@ -135,7 +136,7 @@ export class PagedGraphEngine extends NextEngine{
    try{
     const h=await store.read(header(g));check(h?.identity===identity&&h.count===count,'invalid published header');
     let i=0;for await(const v of outputIndices(store,g,h,hash))check(i<outputCount&&v===await output(i++),'published output mismatch');check(i===outputCount,'output count mismatch');
-    check(await outputIdentity(await verifyRange(count,seed,onVerifiedOutput))===identity,'paged plan changed');
+    check(await outputIdentity(await verifyRange(count,seed,onVerifiedOutput,h))===identity,'paged plan changed');
     if(onVerifiedOutput)check(visitedOutputs===outputCount,'fused output count mismatch');
     abort(signal);await p.assertStable?.();const live=await this.inspect();
     check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===identity&&!live.pending,'stale root');
