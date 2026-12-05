@@ -2,8 +2,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {serialize,deserialize} from 'node:v8';
 import {decision,transactionKeys,range} from './store.mjs';
 export class SQLiteStore{
- static async open(path){return new SQLiteStore(path)}
- constructor(path){
+ static async open(path,options){return new SQLiteStore(path,options)}
+ constructor(path,{groupedReads=false}={}){
+  this.groupedReads=groupedReads===true;this.groupedStatements=new Map();
   this.db=new DatabaseSync(path);
   try{
    this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY,v BLOB NOT NULL) WITHOUT ROWID;');
@@ -18,7 +19,21 @@ export class SQLiteStore{
  async read(k){return this.get(k)}
  async readMany(keys){
   if(!Array.isArray(keys)||keys.length>512)throw Error('invalid read batch');
-  this.db.exec('BEGIN');try{const values=new Map([...new Set(keys)].map(k=>[k,this.get(k)]));this.db.exec('COMMIT');return values}catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}
+  const unique=[...new Set(keys)];
+  this.db.exec('BEGIN');try{
+   const values=this.groupedReads?this.readGrouped(unique):new Map(unique.map(k=>[k,this.get(k)]));
+   this.db.exec('COMMIT');return values;
+  }catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}
+ }
+ // At most ten cached statement sizes. Duplicate padding does not change SQL IN semantics.
+ // Iterate rows instead of accumulating a second array of serialized payloads.
+ readGrouped(keys){
+  const values=new Map(keys.map(k=>[k,null]));if(!keys.length)return values;
+  const size=2**Math.ceil(Math.log2(keys.length));let stmt=this.groupedStatements.get(size);
+  if(!stmt){stmt=this.db.prepare('SELECT k,v FROM kv WHERE k IN ('+Array(size).fill('?').join(',')+')');this.groupedStatements.set(size,stmt)}
+  const args=keys.concat(Array(size-keys.length).fill(keys[keys.length-1]));
+  for(const row of stmt.iterate(...args))values.set(row.k,deserialize(row.v));
+  return values;
  }
  async scanKeys(prefix,after=null,limit=128){
   const r=range(prefix,after,limit);return (r.exclusive?this.scanExclusive:this.scanInclusive).all(r.low,r.high,limit).map(row=>row.k);
