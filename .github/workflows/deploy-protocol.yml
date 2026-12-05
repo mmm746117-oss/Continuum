@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/deploy-protocol.yml'
+      - 'demo/core-lab/**'
+      - 'tests/core-studio-test.py'
 permissions:
   contents: read
 concurrency:

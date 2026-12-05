@@ -34,9 +34,12 @@ try:
   page.wait_for_function("['passed','failed'].includes(window.collectCoreStudioEvidence()?.status)",timeout=90000)
   r=page.evaluate('window.collectCoreStudioEvidence()')
   (root/'bench/results'/f'core-studio{suffix}.json').write_text(json.dumps(r,indent=2))
-  assert r['status']=='passed' and r['cleaned'] and len(r['cases'])==5,r
+  assert r['status']=='passed' and r.get('cleaned') is True and len(r['cases'])==5 and r.get('finishedAt') and isinstance(r.get('elapsedMs'),(float,int)),r
+  assert page.evaluate('window.reportRace') is None
+  # A terminal report is complete and the UI must be unlocked before exporting.
+  assert page.locator('#report').is_enabled()
   with page.expect_download() as dl:page.locator('#report').click()
-  assert json.loads(pathlib.Path(dl.value.path()).read_text())['status']=='passed'
+  assert json.loads(pathlib.Path(dl.value.path()).read_text())==r
   (root/'bench/results'/f'core-studio{suffix}.json').write_text(json.dumps(r,indent=2))
   browser.close()
 finally:server.shutdown()

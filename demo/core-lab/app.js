@@ -47,6 +47,7 @@ const digest=async c=>{const r=await exportPublished(c,new WritableStream({write
 const erase=name=>deleteTestDatabase('continuum-core-v1-'+name);
 $('selftest').onclick=()=>operation(async()=>{
  const name='studio-test-'+crypto.randomUUID(),c=new Continuum(name),cases=[],start=performance.now();
+ let outcome='passed';
  const test=async(label,fn)=>{const value=await fn();cases.push({label,pass:true,...value});$('testStatus').textContent=cases.length+'/5 passed';$('testDetail').textContent=JSON.stringify(cases,null,2);return value};
  report={format:'continuum-core-studio-selftest-v1',scope:'same-page worker termination, not OS app death',status:'running',cases};
  try{
@@ -55,10 +56,20 @@ $('selftest').onclick=()=>operation(async()=>{
   await test('Terminate worker after committed checkpoint',async()=>{const cut=await run(name,sample(true),4);assert(cut.type==='cut','cut not reached');const s=await c.inspect();assert(s.pending?.entries.length===4,'checkpoint mismatch');assert((await digest(c)).sha256===first.receipt.sha256,'old root changed');return {committed:4}});
   await test('Resume edited artifact',async()=>{const m=await run(name,sample(true));const r=m.result;assert(r.initial===4&&r.published,'resume frontier');const receipt=await digest(c);assert(receipt.sha256!==first.receipt.sha256,'edited digest unchanged');return {result:compact(r),receipt}});
   await test('Cleanup and verify final publication',async()=>{let after=null,deleted=0;const expected=await digest(c);do{const p=await c.cleanup(after);deleted+=p.deleted;after=p.nextAfter}while(after!==null);assert(deleted>0&&(await digest(c)).sha256===expected.sha256,'cleanup integrity');return {deleted}});
-  report.status='passed';
- }catch(e){report.status='failed';report.error=String(e)}
- finally{try{$('testStatus').textContent='Reclaiming isolated test database…';report.cleanup=await erase(name);report.cleaned=true}catch(e){report.cleaned=false;report.status='failed';report.cleanupError=String(e)}report.elapsedMs=performance.now()-start;$('testStatus').textContent=report.status.toUpperCase()+' · '+cases.length+'/5';$('testDetail').textContent=JSON.stringify(report,null,2)}
+ }catch(e){outcome='failed';report.error=String(e)}
+ finally{
+  report.status='cleaning';
+  $('testStatus').textContent='Reclaiming isolated test database…';
+  try{report.cleanup=await erase(name);report.cleaned=true}
+  catch(e){report.cleaned=false;outcome='failed';report.cleanupError=String(e)}
+  report.elapsedMs=performance.now()-start;
+  report.finishedAt=new Date().toISOString();
+  // Terminal status is the last report mutation. Consumers must never see a partial terminal report.
+  report.status=outcome;
+  $('testStatus').textContent=report.status.toUpperCase()+' · '+cases.length+'/5';
+  $('testDetail').textContent=JSON.stringify(report,null,2);
+ }
 });
 $('report').onclick=()=>{if(report)download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'continuum-core-selftest.json')};
-window.collectCoreStudioEvidence=()=>report;
+window.collectCoreStudioEvidence=()=>report?structuredClone(report):null;
 lock(false);
