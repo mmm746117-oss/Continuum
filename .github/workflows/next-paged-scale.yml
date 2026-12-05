@@ -1,0 +1,35 @@
+name: Continuum Next large indexed graph
+on:
+  workflow_dispatch:
+    inputs:
+      nodes:
+        description: Disk-backed graph node count
+        required: true
+        default: '100000'
+        type: choice
+        options: ['100000', '1000000']
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/tests/paged-scale.mjs'
+      - 'next/paged-graph.mjs'
+      - '.github/workflows/next-paged-scale.yml'
+permissions:
+  contents: read
+jobs:
+  scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NEXT_PAGED_NODES: ${{ inputs.nodes || '100000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node next/tests/paged-scale.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-paged-scale-${{ env.NEXT_PAGED_NODES }}
+          path: next/results/paged-scale.json
