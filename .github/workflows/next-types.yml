@@ -1,0 +1,33 @@
+name: Continuum installed TypeScript API contract
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/*.d.mts'
+      - 'next/package.json'
+      - 'next/tests/typed-consumer.mts'
+      - '.github/workflows/next-types.yml'
+permissions:
+  contents: read
+jobs:
+  types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: bash
+        run: |
+          work=$(mktemp -d)
+          npm pack ./next --pack-destination "$work"
+          cp next/tests/typed-consumer.mts "$work/"
+          cd "$work"
+          npm init -y
+          npm install --save-dev --ignore-scripts --no-audit --no-fund --save-exact typescript@5.9.3
+          npm install --offline --ignore-scripts --no-audit --no-fund ./*.tgz
+          ./node_modules/.bin/tsc --strict --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --lib ES2022,DOM typed-consumer.mts
+          ./node_modules/.bin/tsc --strict --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,DOM typed-consumer.mts
+          node --input-type=module -e "for(const p of ['continuum-next-experimental','continuum-next-experimental/native','continuum-next-experimental/browser']) console.log(p,Object.keys(await import(p)).sort())"
