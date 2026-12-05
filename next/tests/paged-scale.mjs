@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 // unique payload capacity. Each group is a five-node branching DAG.
 const count=Number(process.env.NEXT_PAGED_NODES??100000);
 assert([100000,1000000].includes(count));
-const groups=count/5,recordBytes=16,budgetBytes=64*1024;
+const groups=count/5,recordBytes=16,budgetBytes=256*1024,concurrency=Number(process.env.NEXT_PAGED_CONCURRENCY??1);
+assert([1,4].includes(concurrency));
 const dir=await mkdtemp(join(tmpdir(),'continuum-paged-scale-')),file=join(dir,'plan.bin'),db=join(dir,'graph.sqlite');
-let store,handle,report={pass:false,count,groups,budgetBytes,scope:'Actual fixed-record disk-backed branching DAG; repeated payload values, serial checkpoint engine; managed buffers, not RSS; close/reopen after cancellation, not abrupt power loss',rows:[]};
+let store,handle,report={pass:false,count,groups,budgetBytes,concurrency,scope:'Actual fixed-record disk-backed branching DAG; repeated payload values, bounded ready-window checkpoint engine; managed buffers, not RSS; close/reopen after cancellation, not abrupt power loss',rows:[]};
 const source=(g,which)=>Uint8Array.of(g&255,(g>>>8)&15,which,((g*17)+which)&255);
 const time=async(phase,fn)=>{const t=performance.now(),r=await fn();report.rows.push({phase,elapsedMs:performance.now()-t,...r});console.log(JSON.stringify(report.rows.at(-1)));return r};
 try{
@@ -34,14 +35,15 @@ try{
   if(k<2){const value=source(Math.floor(i/5)%4096,k);return {kind:'source',bytes:4,sha256:await digest(value),load(out){out.set(value)}}}
   return {kind:'compute',bytes:4,deps:d<0?[a]:[a,d],operator:k===3?'scale.invert':'scale.add',version:'1',config:'{}',compute(inputs,out){for(let j=0;j<4;j++)out[j]=k===3?255-inputs[0][j]:inputs[0][j]+inputs[1][j]}};
  }};
- store=await SQLiteStore.open(db);let e=new PagedGraphEngine(store,'scale'),cut=4096;
+ store=await SQLiteStore.open(db);let e=new PagedGraphEngine(store,'scale'),cut=4096,checkpoint=0;
  await time('interrupted-initial',async()=>{
-  const c=new AbortController();await assert.rejects(()=>e.buildPaged(p,{budgetBytes,signal:c.signal,onProgress:r=>{if(r.committed===cut)c.abort()}}),/AbortError/);
-  const s=await e.inspect();assert.equal(s.pending.committed,cut);assert.equal(s.root,null);return {checkpoint:cut};
+  const c=new AbortController();await assert.rejects(()=>e.buildPaged(p,{budgetBytes,concurrency,signal:c.signal,onProgress:r=>{if(r.committed>=cut){checkpoint=r.committed;c.abort()}}}),/AbortError/);
+  const s=await e.inspect();assert(checkpoint>=cut&&checkpoint<cut+concurrency);assert.equal(s.pending.committed,checkpoint);assert.equal(s.root,null);return {checkpoint};
  });
  store.close();store=await SQLiteStore.open(db);e=new PagedGraphEngine(store,'scale');
- const r=await time('resume',()=>e.buildPaged(p,{budgetBytes}));
- assert(r.published&&r.initial===cut&&r.total===count&&r.staged+r.computed+r.reused===count-cut);
+ const r=await time('resume',()=>e.buildPaged(p,{budgetBytes,concurrency}));
+ assert(r.published&&r.initial===checkpoint&&r.total===count&&r.staged+r.computed+r.reused===count-checkpoint);
+ assert(r.maxConcurrent=== (concurrency===1?1:2));
  assert(r.digestIndexBytes===0&&r.residentPlanNodes===0&&r.peakManagedBytes<=budgetBytes);
  await time('verified-export',async()=>{
   const actual=createHash('sha256'),oracle=createHash('sha256');let i=0;
@@ -51,7 +53,7 @@ try{
   });
   assert.equal(i,groups);const sha256=actual.digest('hex');assert.equal(sha256,oracle.digest('hex'));return {outputs:i,bytes:i*4,sha256};
  });
- const warm=await time('unchanged',()=>e.buildPaged(p,{budgetBytes}));
+ const warm=await time('unchanged',()=>e.buildPaged(p,{budgetBytes,concurrency}));
  assert(!warm.published&&warm.computed===0&&warm.staged===0&&warm.reused===count&&warm.verifiedObjects===count&&warm.digestIndexBytes===0&&warm.peakManagedBytes<=budgetBytes);
  assert.equal(warm.generation,r.generation);
  store.close();store=null;report={...report,pass:true,descriptorBytes:(await stat(file)).size,dbBytes:(await stat(db)).size};
