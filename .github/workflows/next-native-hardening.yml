@@ -1,0 +1,36 @@
+name: Continuum native production hardening
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/sqlite.mjs'
+      - 'next/remote-*.mjs'
+      - 'next/tests/native-hardening.mjs'
+      - '.github/workflows/next-native-hardening.yml'
+permissions:
+  contents: read
+jobs:
+  hardening:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node next/tests/native-hardening.mjs
+      - run: node next/tests/native.mjs
+      - run: node next/tests/paged-native.mjs
+      - run: node next/tests/remote-native.mjs
+      - run: node next/tests/cli-safety.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-hardening-${{ matrix.os }}
+          path: next/results/
+          if-no-files-found: error
