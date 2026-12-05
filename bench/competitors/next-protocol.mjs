@@ -1,15 +1,18 @@
 import {NextEngine,digest} from '../../next/engine.mjs';
 import {PagedGraphEngine} from '../../next/paged-graph.mjs';
+import {OpfsStore} from '../../next/opfs.mjs';
 import {BrowserStore} from '../../next/idb.mjs';
 import {source,outputs,fixture,children,key,byteSize,reduce,checkDigest} from './protocol-common.mjs';
 import oracle from '../../dist/protocol/oracle.json';
 const id=c=>'tile-'+key(c).replaceAll('/','-'),budget=8*1048576;
 const query=new URLSearchParams(location.search),fault=query.get('fault'),at=Number(query.get('at')??3);
+const backend=query.get('backend')??'idb';
+if(!['idb','opfs','opfs-worker','raw'].includes(backend))throw Error('invalid benchmark backend');
 const paged=query.get('paged')==='1';
 const optimized=query.get('optimized')==='1',fused=query.get('fused')==='1',plans=new Map();
 const stats={computed:0,staged:0,peakManagedBytes:0};
 const report=v=>{window.terrainResult=v;document.querySelector('#result').textContent=JSON.stringify(v,null,2)};
-const store=await BrowserStore.open('next-terrain-compare'),engine=paged?new PagedGraphEngine(store,'terrain'):new NextEngine(store,'terrain');
+const store=backend.startsWith('opfs')?await OpfsStore.open('next-terrain-compare',{verifyInWorker:backend==='opfs-worker'}):await BrowserStore.open('next-terrain-compare',{rawObjects:backend==='raw'}),engine=paged?new PagedGraphEngine(store,'terrain'):new NextEngine(store,'terrain');
 async function plan(g){
  // Only this closed deterministic fixture can reuse the source identities.
  // Ordinary mutable files and external graph plans are never implicitly cached.
@@ -76,7 +79,7 @@ window.startTerrain=async(g)=>{
   const buildMs=performance.now()-buildStart,verifyStart=performance.now();
   if(r.visitedUnchanged&&(fusedHashes.length!==outputs.length||fusedBytes!==5505024))throw Error('fused output count');
   const result=r.visitedUnchanged?{generation:g,verified:fusedHashes.length,bytes:fusedBytes,hashes:fusedHashes,expectedStreamSha256:oracle.generations[g].streamSha256}:await visit(false),verifyMs=performance.now()-verifyStart;
-  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,paged,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
+  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,paged,backend,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
  }catch(e){report({pass:false,error:String(e),stack:e.stack,stats:{...stats}})}
 };
 window.terrainReady=true;
