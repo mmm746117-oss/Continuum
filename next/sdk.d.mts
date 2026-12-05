@@ -39,14 +39,14 @@ export interface GraphResult extends BuildResult {lookupBatches:number;workerVer
 export interface PagedResult extends BuildResult {mode:'paged-graph-v1';dependencyReads:number;residentPlanNodes:0;maxDependencyEntries:number;concurrency:number;verifyWindow:number;verifiedPayloadReads:number;workerVerifiedObjects:number;nativeMetadataHashes:number;visitedOutputs:number}
 export interface StreamResult extends BuildResult {mode:'stream-v1';nativeMetadataHashes:number;scanMs:number;scannedBytes:number;scanMaxConcurrent:number;scanBatches:number;sourceScanReused:boolean;buildMs:number;lookupBatches:number;maxBatchChunks:number}
 export interface VisitReceipt extends Root {peakManagedBytes:number;readBatches:number;verifiedObjects:number}
-export interface WriteOptions {budgetBytes?:number;signal?:AbortSignal;batchSize?:number}
+export interface WriteOptions {budgetBytes?:number;signal?:AbortSignal;batchSize?:number;expectedGeneration?:string;expectedIdentity?:string}
 export interface WriteReceipt extends VisitReceipt {bytes:number;chunks:number}
 export class NextEngine {
  constructor(store:Store,project:string);
  inspect():Promise<ProjectState>;
  discardPending(identity:string):Promise<boolean>;
  build(plan:GraphPlan,options?:BuildOptions):Promise<GraphResult>;
- visitPublished(budgetBytes:number,visit:Visitor,signal?:AbortSignal,options?:{batchSize?:number}):Promise<VisitReceipt>;
+ visitPublished(budgetBytes:number,visit:Visitor,signal?:AbortSignal,options?:{batchSize?:number;expectedGeneration?:string;expectedIdentity?:string}):Promise<VisitReceipt>;
 }
 export class PagedGraphEngine extends NextEngine {buildPaged(provider:PagedProvider,options?:PagedOptions):Promise<PagedResult>}
 export class StreamEngine extends NextEngine {buildStream(source:ByteSource,options?:StreamOptions):Promise<StreamResult>}
