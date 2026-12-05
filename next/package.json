@@ -13,7 +13,8 @@
     "./browser": "./browser-sdk.mjs"
   },
   "bin": {
-    "continuum-next": "./cli.mjs"
+    "continuum-next": "./cli.mjs",
+    "continuum-next-worker": "./remote-worker-cli.mjs"
   },
   "files": [
     "*.mjs",
