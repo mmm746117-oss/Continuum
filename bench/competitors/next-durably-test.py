@@ -1,4 +1,4 @@
-"""Five paired Next vs Durably terrain trials per scenario; distinct recovery guarantees."""
+"""Five rotated three-arm terrain trials per scenario; distinct recovery guarantees."""
 import base64, hashlib, json, random, statistics, struct, tempfile, threading, time, urllib.request
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -18,7 +18,7 @@ next_url='http://127.0.0.1:4174/next-protocol.html'
 durably_url='http://127.0.0.1:4174/durably-protocol.html'
 out=ROOT/'next/results/durably-terrain.json'
 out.parent.mkdir(parents=True,exist_ok=True)
-data={'scope':'Next IndexedDB vs actual Durably 0.17.0 SQLocal OPFS; same terrain bytes and 8 MiB managed budget, one compute task at a time, graceful persistent-context close at equal number of acknowledged output computations (Next after commit, Durably before next commit); distinct lease, verification, reservation and commit semantics; not formal M0 qualification','trials':[],'seed':20261205,'repetitions':5}
+data={'scope':'Next IndexedDB standard adapter vs immutable-fixture optimized adapter vs actual Durably 0.17.0 SQLocal OPFS; same terrain bytes and 8 MiB managed budget, one compute task at a time, graceful persistent-context close at equal number of acknowledged output computations (Next after commit, Durably before next commit); distinct lease, verification, reservation and commit semantics; not formal M0 qualification','trials':[],'seed':20261205,'repetitions':5}
 def save():out.write_text(json.dumps(data,indent=2)+'\n')
 def expect(v,g):
     ref=oracle['generations'][g]
@@ -30,8 +30,9 @@ def launch(p,profile,kind,fault=False,at=3):
     try:
         page=ctx.new_page()
         page.on('pageerror',lambda e:print('PAGE ERROR',kind,e,flush=True))
-        url=next_url if kind=='next' else durably_url
-        if fault:url+=f'?fault={"after-commit" if kind=="next" else "before"}&at={at}'
+        url=next_url if kind.startswith('next') else durably_url
+        if kind=='next-opt':url+='?optimized=1'
+        if fault:url+=f'{"&" if "?" in url else "?"}fault={"after-commit" if kind=="next" else "before"}&at={at}'
         page.goto(url)
         page.wait_for_function('window.terrainReady || window.terrainResult',timeout=60000)
         assert page.evaluate('crossOriginIsolated'),kind
@@ -43,7 +44,7 @@ def start(page,kind,g,fault=False,at=3):
     name='terrainFault' if fault else 'terrainResult'
     page.wait_for_function(f'window.{name} !== undefined'+(' || window.terrainResult !== undefined' if fault else ''),timeout=180000)
     r=page.evaluate(f'window.{name} ?? window.terrainResult')
-    if fault:assert r['phase']==('after-commit' if kind=='next' else 'before') and r['i']==at,r
+    if fault:assert r['phase']==('after-commit' if kind.startswith('next') else 'before') and r['i']==at,r
     else:assert r['pass'] and r['root']==g,r;expect(r['output'],g)
     return r
 def verify(page,kind,g):
@@ -53,11 +54,11 @@ def verify(page,kind,g):
 def stream(page,kind,g):
     d=hashlib.sha256(struct.pack('<8sIII',b'CTM0U16\0',2048,256,3))
     # Batch bridge for both arms; the Next reader holds one pin for its full traversal.
-    tiles=page.evaluate("window.exportTerrain()" if kind=='next' else """async()=>{const rows=[];for(let i=0;i<21;i++)rows.push(await window.readTerrain(i));return rows}""")
+    tiles=page.evaluate("window.exportTerrain()" if kind.startswith('next') else """async()=>{const rows=[];for(let i=0;i<21;i++)rows.push(await window.readTerrain(i));return rows}""")
     assert len(tiles)==21
     for i,t in enumerate(oracle['generations'][g]['tiles']):
         r=tiles[i]
-        if kind=='next':assert r['key']==t['key']
+        if kind.startswith('next'):assert r['key']==t['key']
         b=base64.b64decode(r['data'])
         assert r['generation']==g and len(b)==t['bytes'] and hashlib.sha256(b).hexdigest()==t['sha256']
         d.update(b)
@@ -69,6 +70,9 @@ def record(page,kind,g,result,t,op,done,trial,scenario,previous=0):
     expected={'uninterrupted':21,'resume-base':18,'resume-edit':2,'warm-repeat':0}[scenario]
     assert computed==expected,(kind,scenario,computed,expected)
     assert n['peakManagedBytes']<=8388608,n
+    if kind.startswith('next'):
+        assert result['optimized']==(kind=='next-opt'),result
+        assert result['planReused']==(kind=='next-opt' and scenario=='warm-repeat'),result
     verify(page,kind,g);verified=time.perf_counter()
     sha=stream(page,kind,g);exported=time.perf_counter()
     row={'kind':kind,'trial':trial,'scenario':scenario,'generation':g,'computed':computed,'peakManagedBytes':n['peakManagedBytes'],'launchToPublishedMs':(done-t)*1000,'launchToVerifiedMs':(verified-t)*1000,'operationWallMs':(done-op)*1000,'externalTileOracleMs':(verified-done)*1000,'externalStreamExportMs':(exported-verified)*1000,'streamSha256':sha,'result':result}
@@ -84,7 +88,7 @@ def scenario(p,kind,trial,interrupt):
                     fault=start(page,kind,g,True,at)
                     root=fault['root']
                     assert root==(None if g==0 else 0),fault
-                    assert stats(kind,fault)['computed']==(at if kind=='next' else at+1),fault
+                    assert stats(kind,fault)['computed']==(at if kind.startswith('next') else at+1),fault
                     if g==1:verify(page,kind,0)
                     data.setdefault('faults',[]).append({'kind':kind,'trial':trial,'generation':g,'result':fault});save()
                     ctx.close();ctx=None
@@ -105,11 +109,11 @@ try:
             with urllib.request.urlopen(durably_url,timeout=1), urllib.request.urlopen(next_url,timeout=1):break
         except OSError:time.sleep(1)
     else:raise RuntimeError('Vite did not start')
-    first=random.Random(data['seed']).choice(['next','durably'])
-    order=[first,'durably' if first=='next' else 'next']
+    order=['next','next-opt','durably']
+    random.Random(data['seed']).shuffle(order)
     with sync_playwright() as p:
         for trial in range(data['repetitions']):
-            for kind in (order if trial%2==0 else order[::-1]):
+            for kind in order[trial%3:]+order[:trial%3]:
                 scenario(p,kind,trial,False)
                 scenario(p,kind,trial,True)
     data['summary']={}
@@ -118,5 +122,11 @@ try:
             rows=[r for r in data['trials'] if r['kind']==kind and r['scenario']==phase]
             assert len(rows)==5
             data['summary'][f'{kind}:{phase}']={'n':len(rows),**{f'median_{key}':statistics.median(r[key] for r in rows) for key in ['launchToPublishedMs','launchToVerifiedMs','operationWallMs','externalTileOracleMs','externalStreamExportMs']}}
+    assert len(data['trials'])==60
+    data['nextPhaseSummary']={}
+    for kind in ['next','next-opt']:
+        for phase in ['uninterrupted','resume-base','resume-edit','warm-repeat']:
+            rows=[r['result'] for r in data['trials'] if r['kind']==kind and r['scenario']==phase]
+            data['nextPhaseSummary'][f'{kind}:{phase}']={k:statistics.median(r[k] for r in rows) for k in ['planMs','buildMs','verifyMs']}
     data['pass']=True;save();print('SUMMARY',json.dumps(data['summary']),flush=True)
 finally:server.shutdown()
