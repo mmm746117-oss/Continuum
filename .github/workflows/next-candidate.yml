@@ -1,0 +1,138 @@
+name: Continuum Next private candidate qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - '.github/workflows/next-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: pack
+        shell: bash
+        run: |
+          mkdir candidate
+          npm pack ./next --pack-destination candidate --json > candidate/pack.json
+          mv candidate/*.tgz candidate/continuum-next.tgz
+          sha=$(sha256sum candidate/continuum-next.tgz | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          printf '%s  continuum-next.tgz\n' "$sha" > candidate/SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > candidate/COMMIT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-unqualified
+          path: candidate/
+          if-no-files-found: error
+  native:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      NEXT_CANDIDATE_TARBALL: candidate/continuum-next.tgz
+      NEXT_CANDIDATE_SHA256: ${{ needs.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-unqualified
+          path: candidate
+      - run: node next/tests/native.mjs
+      - run: node next/tests/paged-native.mjs
+      - run: python next/tests/package-consumer.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-native-${{ matrix.os }}
+          path: next/results/
+          if-no-files-found: error
+  browser:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_BROWSER: ${{ matrix.browser }}
+      NEXT_PACKAGE_BROWSER: ${{ matrix.browser }}
+      NEXT_CANDIDATE_TARBALL: candidate/continuum-next.tgz
+      NEXT_CANDIDATE_SHA256: ${{ needs.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-unqualified
+          path: candidate
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_BROWSER"
+      - run: python next/tests/browser.py
+      - run: NEXT_PAGED=1 python next/tests/browser.py
+      - run: python next/tests/package-consumer.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-browser-${{ matrix.browser }}
+          path: next/results/
+          if-no-files-found: error
+  qualify:
+    needs: [pack,native,browser]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-unqualified
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: candidate-native-*
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: candidate-browser-*
+          path: evidence
+      - env:
+          EXPECTED_SHA: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          python - <<'PY'
+          import pathlib, json, hashlib, os
+          p=pathlib.Path('candidate')
+          sha=hashlib.sha256((p/'continuum-next.tgz').read_bytes()).hexdigest()
+          assert sha==os.environ['EXPECTED_SHA']
+          assert (p/'COMMIT').read_text().strip()==os.environ['GITHUB_SHA']
+          reports=list(pathlib.Path('evidence').glob('*/package-*.json'))
+          assert len(reports)==6,reports
+          for f in reports:
+              r=json.loads(f.read_text())
+              assert r['pass'] and r['exactCandidate'] and r['tarballSha256']==sha and r['candidateCommit']==os.environ['GITHUB_SHA'],f
+          (p/'QUALIFICATION.json').write_text(json.dumps({'pass':True,'commit':os.environ['GITHUB_SHA'],'runId':os.environ['GITHUB_RUN_ID'],'sha256':sha,'exactPackageConsumers':6,'coreAndIndexedRegression':'six environments passed','scope':'private experimental candidate only; not public release, physical-device or power-loss certification'},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: continuum-next-qualified-private-candidate
+          path: candidate/
+          if-no-files-found: error
