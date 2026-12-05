@@ -7,6 +7,8 @@ on:
       - 'next/sqlite.mjs'
       - 'next/remote-*.mjs'
       - 'next/tests/native-hardening.mjs'
+      - 'next/tests/native-storage-failure.mjs'
+      - 'next/tests/contracts.mjs'
       - '.github/workflows/next-native-hardening.yml'
 permissions:
   contents: read
@@ -24,6 +26,7 @@ jobs:
         with:
           node-version: '22'
       - run: node next/tests/native-hardening.mjs
+      - run: node next/tests/native-storage-failure.mjs
       - run: node next/tests/native.mjs
       - run: node next/tests/paged-native.mjs
       - run: node next/tests/remote-native.mjs
