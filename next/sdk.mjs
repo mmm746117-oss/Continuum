@@ -7,11 +7,11 @@ export {kernelNode} from './operators.mjs';
 export {collectGarbage,inspectMaintenance} from './gc.mjs';
 // Stream one verified output at a time. The sink is caller-owned; atomic publication
 // of the internal root does not imply atomicity of the external destination.
-export async function writePublished(engine,sink,{budgetBytes=32*1048576,signal,batchSize=32}={}){
+export async function writePublished(engine,sink,{budgetBytes=32*1048576,signal,batchSize=32,expectedGeneration,expectedIdentity}={}){
  let bytes=0,chunks=0;
  const receipt=await engine.visitPublished(budgetBytes,async(entry,buffer)=>{
   await sink(buffer,entry);bytes+=buffer.byteLength;chunks++;
- },signal,{batchSize});
+ },signal,{batchSize,expectedGeneration,expectedIdentity});
  return {...receipt,bytes,chunks};
 }
 export {AdaptiveExecutor} from './adaptive-executor.mjs';
