@@ -2,6 +2,8 @@
 
 This branch preserves the completed browser alpha on main. Next is a **new experimental storage format**, not a compatible upgrade. No public release or license change.
 
+**Current qualification snapshot:** see [private release-candidate gate](../docs/planning/NEXT_RELEASE_GATE.md) and [qualification history](../docs/planning/NEXT_CONTRACT.md) in the repository. Historical sections below retain their original qualification notes. Latest completed evidence includes 2 GiB native file recovery, 100,000-node indexed graph, six-platform clean tarball consumers, native hashing and browser compaction on supported environments. Million-node qualification and indexed abrupt native recovery remain outstanding. The package is private and UNLICENSED.
+
 Modules:
 - `engine.mjs`: pure deterministic binary DAG, source digest validation, actual-output-based action keys, historical/cross-project CAS within a trusted store, bounded concurrent async ready windows, atomic batch checkpoints, constant-size frontier/root state, per-node indexed records, strict payload verification and immutable publication.
 - `idb.mjs`: strict IndexedDB backend.
