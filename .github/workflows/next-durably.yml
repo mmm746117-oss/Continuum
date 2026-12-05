@@ -4,6 +4,10 @@ on:
   push:
     branches: [continuum-next]
     paths:
+      - 'next/engine.mjs'
+      - 'next/idb.mjs'
+      - 'next/output-index.mjs'
+      - 'next/claim.mjs'
       - 'bench/competitors/next-protocol*'
       - 'bench/competitors/next-durably-test.py'
       - '.github/workflows/next-durably.yml'
@@ -12,7 +16,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
