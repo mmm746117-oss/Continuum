@@ -1,0 +1,63 @@
+{
+  "run": 47470039286,
+  "commit": "013c011fcc2017e6285d2644d0e75a965d6451f0",
+  "artifact": 15911490745,
+  "pass": true,
+  "rows": 80,
+  "trialsPerArmPhase": 5,
+  "bytes": 16777216,
+  "version": "DVC 3.67.1",
+  "wallMedianMs": {
+    "dvc": {
+      "cold": 1594.906462,
+      "edit": 589.496292,
+      "repeat": 487.634396,
+      "revert": 556.46574
+    },
+    "nextInline": {
+      "cold": 528.012448,
+      "edit": 409.95881,
+      "repeat": 210.224297,
+      "revert": 364.490132
+    },
+    "nextWorkers": {
+      "cold": 555.297684,
+      "edit": 427.059549,
+      "repeat": 254.093854,
+      "revert": 375.933789
+    },
+    "direct": {
+      "cold": 124.71553,
+      "edit": 136.759902,
+      "repeat": 133.439355,
+      "revert": 135.834619
+    }
+  },
+  "computed": {
+    "dvc": [
+      16,
+      1,
+      0,
+      0
+    ],
+    "nextInline": [
+      16,
+      1,
+      0,
+      0
+    ],
+    "nextWorkers": [
+      16,
+      1,
+      0,
+      0
+    ],
+    "direct": [
+      16,
+      16,
+      16,
+      16
+    ]
+  },
+  "scope": "Same native host and Node byte kernel; DVC CLI stage subprocess overhead vs Next embedded API driver, materialization included. Not matched durability; direct non-durable wins every phase."
+}
