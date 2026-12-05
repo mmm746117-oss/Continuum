@@ -4,7 +4,7 @@ import {source,outputs,fixture,children,key,byteSize,reduce,checkDigest} from '.
 import oracle from '../../dist/protocol/oracle.json';
 const id=c=>'tile-'+key(c).replaceAll('/','-'),budget=8*1048576;
 const query=new URLSearchParams(location.search),fault=query.get('fault'),at=Number(query.get('at')??3);
-const optimized=query.get('optimized')==='1',plans=new Map();
+const optimized=query.get('optimized')==='1',fused=query.get('fused')==='1',plans=new Map();
 const stats={computed:0,staged:0,peakManagedBytes:0};
 const report=v=>{window.terrainResult=v;document.querySelector('#result').textContent=JSON.stringify(v,null,2)};
 const store=await BrowserStore.open('next-terrain-compare'),engine=new NextEngine(store,'terrain');
@@ -57,14 +57,21 @@ window.startTerrain=async(g)=>{
  try{
   const {plan:p,reused:planReused}=await plan(g),planMs=performance.now()-t;
   const buildStart=performance.now();
-  const r=await engine.build(p,{budgetBytes:budget,concurrency:1,onProgress:async x=>{
+  let fusedBytes=0;const fusedHashes=[];
+  const onVerifiedOutput=fused?async(e,b)=>{
+   const i=fusedHashes.length,c=outputs[i];
+   if(!c||e.id!==id(c)||b.length!==byteSize(c)||e.digest!==oracle.generations[g].tiles[i].sha256)throw Error('fused output oracle mismatch');
+   fusedBytes+=b.length;fusedHashes.push({key:key(c),sha256:e.digest});
+  }:undefined;
+  const r=await engine.build(p,{budgetBytes:budget,concurrency:1,onVerifiedOutput,onProgress:async x=>{
    stats.computed=prev.computed+x.computed;stats.staged=prev.staged+x.staged;stats.peakManagedBytes=Math.max(stats.peakManagedBytes,x.peakManagedBytes);
    if(fault==='after-commit'&&!paused&&x.computed===at){paused=true;window.terrainFault={g,phase:fault,i:at,stats:{...stats},root:await root(),committed:x.committed};await new Promise(()=>{})}
   }});
   stats.computed=prev.computed+r.computed;stats.staged=prev.staged+r.staged;stats.peakManagedBytes=Math.max(stats.peakManagedBytes,r.peakManagedBytes);
   const buildMs=performance.now()-buildStart,verifyStart=performance.now();
-  const result=await visit(false),verifyMs=performance.now()-verifyStart;
-  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
+  if(r.visitedUnchanged&&(fusedHashes.length!==outputs.length||fusedBytes!==5505024))throw Error('fused output count');
+  const result=r.visitedUnchanged?{generation:g,verified:fusedHashes.length,bytes:fusedBytes,hashes:fusedHashes,expectedStreamSha256:oracle.generations[g].streamSha256}:await visit(false),verifyMs=performance.now()-verifyStart;
+  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
  }catch(e){report({pass:false,error:String(e),stack:e.stack,stats:{...stats}})}
 };
 window.terrainReady=true;
