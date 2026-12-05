@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><script type="module">
 import {BrowserStore} from '../idb.mjs';
 import {suite} from './contracts.mjs';
+import {rawBrowserSuite} from './raw-browser.mjs';
 let store;
-try{store=await BrowserStore.open('test-'+crypto.randomUUID());window.results=await suite(store)}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{store?.close()}
+try{store=await BrowserStore.open('test-'+crypto.randomUUID());window.results=[...await suite(store),...await rawBrowserSuite()]}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{store?.close()}
 </script>
