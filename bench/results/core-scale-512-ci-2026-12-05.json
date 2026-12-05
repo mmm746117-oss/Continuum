@@ -1,0 +1,66 @@
+{
+  "run": 47462186389,
+  "commit": "6527b6111429747426ff2423b5a75c92296550c2",
+  "pass": true,
+  "bytes": 536870912,
+  "chunks": 683,
+  "chunkBytes": 786432,
+  "nodes": 1366,
+  "checkpoint": 257,
+  "sourceSha256": "9c88b76349b7f2722fc3608476d0ea3b7033a7089b84a3212625ede7a9261a14",
+  "editedSourceSha256": "becf64162903e384b7db0880805d02d0bbb00ebcb1be98926b8d3b21eeaadca7",
+  "base": {
+    "bytes": 536870912,
+    "sha256": "5e5a8eb878454a163cfcdd6a1c1aea140b9c2a986a465657e9e24dccf8f16832",
+    "maxChunk": 786432
+  },
+  "edited": {
+    "bytes": 536870912,
+    "sha256": "08c61cb78cc0db65723c815a179a22297448b2629865ad423adf72fb76678e63",
+    "maxChunk": 786432
+  },
+  "scanPeak": 3149824,
+  "build": {
+    "initial": 257,
+    "staged": 554,
+    "computed": 555,
+    "reused": 0,
+    "peakManagedBytes": 6295552
+  },
+  "edit": {
+    "initial": 0,
+    "staged": 1,
+    "computed": 1,
+    "reused": 1364,
+    "peakManagedBytes": 6295552
+  },
+  "repeat": {
+    "initial": 1366,
+    "staged": 0,
+    "computed": 0,
+    "reused": 1366,
+    "peakManagedBytes": 2363392
+  },
+  "deleted": 2,
+  "namespaceDeleted": true,
+  "storageEstimate": {
+    "quota": 996154567,
+    "usage": 3552273,
+    "usageDetails": {
+      "indexedDB": 3552273
+    }
+  },
+  "elapsedMs": 162733.4,
+  "phase": {
+    "scanMs": 15732.299999999988,
+    "beforeCutMs": 4163.8000000000175,
+    "resumeMs": 34384.100000000006,
+    "exportMs": 24661.5,
+    "editScanMs": 15635.600000000006,
+    "editBuildMs": 30574.199999999983,
+    "editExportMs": 24608.600000000035,
+    "repeatMs": 12866.899999999965
+  },
+  "scope": "synthetic XOR Blob transform, cooperative managed buffer reservations, not total memory or original terrain flagship",
+  "independentPythonOraclePassed": true
+}

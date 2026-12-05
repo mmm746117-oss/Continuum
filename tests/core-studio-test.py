@@ -15,6 +15,14 @@ try:
   page=browser.new_page(accept_downloads=True)
   page.add_init_script('Object.defineProperty(window,"showSaveFilePicker",{value:undefined,configurable:true})')
   page.goto(f'http://127.0.0.1:{server.server_port}/core-lab/')
+  blocked=page.evaluate("""async () => {
+    const {deleteTestDatabase}=await import('./delete-db.js');
+    const name='continuum-core-v1-studio-test-'+crypto.randomUUID();
+    const db=await new Promise((ok,no)=>{const q=indexedDB.open(name,1);q.onupgradeneeded=()=>q.result.createObjectStore('t');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+    db.onversionchange=()=>setTimeout(()=>db.close(),350);
+    return await deleteTestDatabase(name,10000);
+  }""")
+  assert blocked['blockedEvents']>=1,blocked
   page.locator('#sample').click();page.locator('#build').click()
   page.wait_for_function("document.querySelector('#status').textContent==='Published ZIP ready'",timeout=60000)
   with page.expect_download() as dl:page.locator('#export').click()
@@ -25,6 +33,7 @@ try:
   page.locator('#selftest').click()
   page.wait_for_function("['passed','failed'].includes(window.collectCoreStudioEvidence()?.status)",timeout=90000)
   r=page.evaluate('window.collectCoreStudioEvidence()')
+  (root/'bench/results'/f'core-studio{suffix}.json').write_text(json.dumps(r,indent=2))
   assert r['status']=='passed' and r['cleaned'] and len(r['cases'])==5,r
   with page.expect_download() as dl:page.locator('#report').click()
   assert json.loads(pathlib.Path(dl.value.path()).read_text())['status']=='passed'

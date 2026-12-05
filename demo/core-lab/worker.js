@@ -13,5 +13,5 @@ self.onmessage=async({data:m})=>{
   }});
   self.postMessage({type:'done',result,assets:prepared.assets,zipBytes:prepared.zipBytes,scanPeak:prepared.peakScanManagedBytes});
  }catch(e){self.postMessage({type:'error',message:String(e)})}
- finally{controller=undefined}
+ finally{controller=undefined;self.close()}
 };

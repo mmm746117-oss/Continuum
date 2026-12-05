@@ -1,4 +1,5 @@
 import {Continuum,exportPublished} from '../core/index.js';
+import {deleteTestDatabase} from './delete-db.js';
 const $=id=>document.getElementById(id),budget=8*1048576,namespace='core-studio-assets-v1',engine=new Continuum(namespace);
 let selected=[],busy=false,worker,report=null;
 const assert=(v,m)=>{if(!v)throw Error(m)};
@@ -10,13 +11,14 @@ function run(name,assets,cutAt,display=false){
  return new Promise((resolve,reject)=>{
   const w=new Worker('./worker.js',{type:'module'});worker=w;if(display)$('stop').disabled=false;
   const timeout=setTimeout(()=>finish(Error('worker timeout')),240000);
-  function finish(err,result){clearTimeout(timeout);w.terminate();if(worker===w)worker=null;$('stop').disabled=true;err?reject(err):resolve(result)}
+  function finish(err,result,terminate=true){clearTimeout(timeout);if(terminate)w.terminate();if(worker===w)worker=null;$('stop').disabled=true;err?reject(err):resolve(result)}
   w.onerror=e=>finish(Error(e.message));
   w.onmessage=({data:m})=>{
    if(m.type==='scan'&&display){$('progress').max=m.total||1;$('progress').value=m.done;status('Scanning source files…')}
    if(m.type==='progress'&&display){$('progress').max=m.total;$('progress').value=m.committed;status('Building · '+m.committed+'/'+m.total,{staged:m.staged,reused:m.reused,peakManagedBytes:m.peakManagedBytes})}
-   if(m.type==='done'||m.type==='cut')finish(null,m);
-   if(m.type==='error')finish(Error(m.message));
+   if(m.type==='done')finish(null,m,false);
+   if(m.type==='cut')finish(null,m,true); // intentional abrupt worker termination
+   if(m.type==='error')finish(Error(m.message),undefined,false);
   };
   w.postMessage({namespace:name,assets,cutAt});
  });
@@ -42,7 +44,7 @@ $('export').onclick=()=>operation(async()=>{
  download(new Blob(parts,{type:'application/zip'}),'continuum-assets.zip');status('ZIP export ready',{bytes:receipt.bytes,sha256:receipt.sha256});
 });
 const digest=async c=>{const r=await exportPublished(c,new WritableStream({write(){}}),budget);return {bytes:r.bytes,sha256:r.sha256}};
-const erase=name=>new Promise((ok,no)=>{const r=indexedDB.deleteDatabase('continuum-core-v1-'+name);r.onsuccess=ok;r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('cleanup blocked'))});
+const erase=name=>deleteTestDatabase('continuum-core-v1-'+name);
 $('selftest').onclick=()=>operation(async()=>{
  const name='studio-test-'+crypto.randomUUID(),c=new Continuum(name),cases=[],start=performance.now();
  const test=async(label,fn)=>{const value=await fn();cases.push({label,pass:true,...value});$('testStatus').textContent=cases.length+'/5 passed';$('testDetail').textContent=JSON.stringify(cases,null,2);return value};
@@ -55,7 +57,7 @@ $('selftest').onclick=()=>operation(async()=>{
   await test('Cleanup and verify final publication',async()=>{let after=null,deleted=0;const expected=await digest(c);do{const p=await c.cleanup(after);deleted+=p.deleted;after=p.nextAfter}while(after!==null);assert(deleted>0&&(await digest(c)).sha256===expected.sha256,'cleanup integrity');return {deleted}});
   report.status='passed';
  }catch(e){report.status='failed';report.error=String(e)}
- finally{try{await erase(name);report.cleaned=true}catch(e){report.cleaned=false;report.status='failed';report.cleanupError=String(e)}report.elapsedMs=performance.now()-start;$('testStatus').textContent=report.status.toUpperCase()+' · '+cases.length+'/5';$('testDetail').textContent=JSON.stringify(report,null,2)}
+ finally{try{$('testStatus').textContent='Reclaiming isolated test database…';report.cleanup=await erase(name);report.cleaned=true}catch(e){report.cleaned=false;report.status='failed';report.cleanupError=String(e)}report.elapsedMs=performance.now()-start;$('testStatus').textContent=report.status.toUpperCase()+' · '+cases.length+'/5';$('testDetail').textContent=JSON.stringify(report,null,2)}
 });
 $('report').onclick=()=>{if(report)download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'continuum-core-selftest.json')};
 window.collectCoreStudioEvidence=()=>report;
