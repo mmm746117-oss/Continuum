@@ -1,0 +1,46 @@
+{
+  "run": 47472023429,
+  "commit": "2423f7d02928fb76554ea4f469386d11bbe03067",
+  "baselineCommit": "26ffde1b8a80708e003c0c1d0fbcae73050bb348",
+  "pass": true,
+  "trials": 5,
+  "medianMs": {
+    "native": {
+      "metadataGraph": [
+        154.529692,
+        114.406832
+      ],
+      "metadataStream": [
+        333.042304,
+        273.123478
+      ],
+      "binaryGraph": [
+        83.416852,
+        77.724026
+      ],
+      "binaryStream": [
+        158.931307,
+        148.668366
+      ]
+    },
+    "chromium": {
+      "metadataGraph": [
+        221.6,
+        175.5
+      ],
+      "metadataStream": [
+        781.7,
+        794.7
+      ],
+      "binaryGraph": [
+        1208.8,
+        1307.1
+      ],
+      "binaryStream": [
+        2066.1,
+        2029.3
+      ]
+    }
+  },
+  "scope": "Same store and publication, strict unchanged verification, excludes output oracle/export, graph excludes plan scan, stream includes scan. Six of eight measured cases improved; browser regressions retained. No physical hardware or end-to-end speed claim."
+}

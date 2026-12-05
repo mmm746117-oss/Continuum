@@ -19,10 +19,10 @@ async function verifyObject(v,d,size){check(v instanceof Uint8Array&&v.length===
 export class StreamEngine extends NextEngine{
  async buildStream(source,{name='xor',params={mask:165},chunkBytes=256*1024,budgetBytes=32*1048576,concurrency=4,pool,signal,onScan,onProgress,onVerifiedOutput}={}){
   check(!this.busy,'engine busy');this.busy=true;
-  try{return await this._stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress})}
+  try{return await this._stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress,onVerifiedOutput})}
   finally{this.busy=false}
  }
- async _stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress}){
+ async _stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress,onVerifiedOutput}){
   check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   const size=source?.size;
   check(integer(size,1,Number.MAX_SAFE_INTEGER)&&typeof source.slice==='function','invalid source');
