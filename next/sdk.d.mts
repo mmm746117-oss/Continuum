@@ -73,7 +73,7 @@ export class WasmExecutor implements Executor {
 }
 export class AdaptiveExecutor implements Executor {
  private constructor();
- static calibrate(options?:{candidates?:{id:string;executor:Executor;[key:string]:unknown}[];sizes?:number[];kernels?:KernelName[];budgetBytes?:number;samples?:number;minSampleMs?:number;maxRounds?:number;margin?:number;signal?:AbortSignal}):Promise<AdaptiveExecutor>;
+ static calibrate(options?:{candidates?:{id:string;executor:Executor;maxBytes:number}[];sizes?:number[];kernels?:KernelName[];budgetBytes?:number;samples?:number;minSampleMs?:number;maxRounds?:number;margin?:number;signal?:AbortSignal}):Promise<AdaptiveExecutor>;
  run(name:KernelName,params:KernelParams,inputs:Uint8Array[],bytes:number,signal?:AbortSignal):Promise<Uint8Array>;
  stats():{backend:'adaptive-v1';kernelVersion:string;calibration:unknown[];counts:Record<string,number>;closed:boolean};
  close():Promise<void>;
