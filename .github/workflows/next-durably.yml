@@ -5,6 +5,7 @@ on:
     branches: [continuum-next]
     paths:
       - 'next/engine.mjs'
+      - 'next/paged-graph.mjs'
       - 'next/idb.mjs'
       - 'next/output-index.mjs'
       - 'next/claim.mjs'
@@ -16,7 +17,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
