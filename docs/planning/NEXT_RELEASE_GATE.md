@@ -15,8 +15,8 @@ Status: **HOLD for public production release.** This is a qualification record, 
 | Native metadata hashing performance | Passed three OS, opt-in | [matched trials](https://github.com/mmm746117-oss/Continuum/actions/runs/47556571518) |
 | Private package installed outside repository | Passed six platforms | [consumer run](https://github.com/mmm746117-oss/Continuum/actions/runs/47556759968) |
 | Indexed million-node scale | In progress at last observation | [scale run](https://github.com/mmm746117-oss/Continuum/actions/runs/47556373943) |
-| Latest five-arm terrain comparison | In progress at last observation | [comparison](https://github.com/mmm746117-oss/Continuum/actions/runs/47557159826) |
-| Indexed abrupt process-exit edit recovery | New contract; pending qualification | next/tests/paged-crash.mjs |
+| Latest five-arm terrain comparison | Passed 100 measured rows; Durably wins warm | [comparison](https://github.com/mmm746117-oss/Continuum/actions/runs/47557159826) |
+| Indexed abrupt process-exit edit recovery | Pending | [qualification run](https://github.com/mmm746117-oss/Continuum/actions/runs/47557873594) |
 
 ## Qualified scope and conservative defaults
 
@@ -39,3 +39,7 @@ Status: **HOLD for public production release.** This is a qualification record, 
 From the repository root: `npm pack ./next`. Install the generated tarball in a separate local project with `npm install --offline --ignore-scripts /path/to/tarball.tgz`. Requires Node.js 22.13+ for native SQLite; secure origin and required APIs for browser execution. See [SDK README](../../next/README.md) for APIs and operational requirements.
 
 This gate is a maintained snapshot, not a replacement for the append-only [qualification contract](NEXT_CONTRACT.md).
+
+## Latest terrain comparison
+
+Five matched rotated trials per arm/scenario, same terrain oracle. Median launch-to-verified ms (cold / resume base / resume edit / warm): standard 1654.06 / 1390.98 / 1160.28 / 644.44; optimized 1518.90 / 1272.68 / 1043.47 / 393.26; fused 1520.86 / 1254.47 / 1031.50 / 322.10; indexed 1579.89 / 1292.46 / 1025.50 / 398.55; Durably 7408.40 / 11923.53 / 10451.08 / 159.02. Best Continuum configuration per phase is 4.88x / 9.50x / 10.19x faster for cold / base recovery / edit recovery; Durably is 2.03x faster warm. Different recovery and verification semantics; no universal superiority. Indexed fixture provider retains its small source plan, not a scale or memory test.
