@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {parseArgs} from 'node:util';
-import {SQLiteStore,NextEngine,StreamEngine,selectExecution,planChunks,nativePool,openFileSource,exportFile,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
+import {SQLiteStore,NextEngine,StreamEngine,selectExecution,planChunks,nativePool,openFileSource,exportFile,buildAndExportStream,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
 const help=`Continuum Next (private experimental SDK)
   continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4 --stream|--auto]
   continuum-next inspect --db cache.sqlite --project example
@@ -43,15 +43,17 @@ async function main(){
   if(workers)pool=nativePool(workers);
   if(v.auto&&v.stream)throw Error('choose --auto or --stream, not both');
   const selection=selectExecution(source.size,{chunkBytes,mode:v.stream?'stream':v.auto?'auto':'graph'});
-  let result;
-  if(selection.mode==='stream'){result=await engine.buildStream(source,{name:op,params,chunkBytes,budgetBytes,pool,concurrency:workers||4,signal:controller.signal})}
-  else{
+  let result,receipt;
+  if(selection.mode==='stream'){
+   const combined=await buildAndExportStream(engine,source,v.output,{name:op,params,chunkBytes,budgetBytes,pool,concurrency:workers||4,signal:controller.signal});
+   result=combined.build;receipt=combined.receipt;
+  }else{
    const plan=await planChunks(source,{name:op,params,chunkBytes,budgetBytes,pool,signal:controller.signal});
    await source.assertStable();
    result=await engine.build(plan,{budgetBytes,concurrency:workers||4,signal:controller.signal});
   }
   await source.assertStable();
-  const receipt=await exportFile(engine,v.output,{budgetBytes,signal:controller.signal,expectedGeneration:result.generation});
+  receipt??=await exportFile(engine,v.output,{budgetBytes,signal:controller.signal,expectedGeneration:result.generation});
   emit({selection,build:result,receipt,pool:pool?.stats()??null});
  }finally{process.off('SIGINT',cancel);try{await pool?.close()}finally{try{await source?.close()}finally{store?.close()}}}
 }

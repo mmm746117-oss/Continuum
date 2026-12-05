@@ -60,6 +60,7 @@ try:
         t,r=run(args);b=r['build']
         assert b['computed']==0 and b['staged']==0 and b['reused']==2048 and not b['published']
         assert r['receipt']['sha256']==after and b['peakManagedBytes']<=report['budgetBytes']
+        assert r['receipt']['fused'] and r['receipt']['additionalPayloadReads']==0 and b['visitedUnchanged']
         verify(dst,after);record('unchanged',t,r)
         report.update(pass_=True,baseSha256=before,editedSha256=after,dbBytes=db.stat().st_size)
         report['pass']=report.pop('pass_')

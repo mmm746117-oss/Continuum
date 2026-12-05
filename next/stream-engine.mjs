@@ -17,12 +17,13 @@ async function verifyObject(v,d,size){check(v instanceof Uint8Array&&v.length===
  *  Input must be immutable. No resident graph or digest table; bounded batches only.
  */
 export class StreamEngine extends NextEngine{
- async buildStream(source,{name='xor',params={mask:165},chunkBytes=256*1024,budgetBytes=32*1048576,concurrency=4,pool,signal,onScan,onProgress}={}){
+ async buildStream(source,{name='xor',params={mask:165},chunkBytes=256*1024,budgetBytes=32*1048576,concurrency=4,pool,signal,onScan,onProgress,onVerifiedOutput}={}){
   check(!this.busy,'engine busy');this.busy=true;
   try{return await this._stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress})}
   finally{this.busy=false}
  }
  async _stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress}){
+  check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   const size=source?.size;
   check(integer(size,1,Number.MAX_SAFE_INTEGER)&&typeof source.slice==='function','invalid source');
   check(integer(chunkBytes,1,MAX_CHUNK)&&integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16),'invalid stream options');
@@ -63,7 +64,7 @@ export class StreamEngine extends NextEngine{
    }
    check(stop>start,'reservation rejected');peak=Math.max(peak,bytes);return stop;
   }
-  async function verify(chunks){
+  async function verify(chunks,visit){
    let chain=seed;
    for(let start=0;start<chunks;){
     abort(signal);const end=windowEnd(start,chunks,true),keys=[];
@@ -89,18 +90,30 @@ export class StreamEngine extends NextEngine{
     for(const [ak,expected] of actions){const v=values.get(act(ak));check(v?.digest===expected.digest&&v.bytes===expected.bytes,'action cache integrity failure')}
     const results=await Promise.allSettled([...objects].map(([d,n])=>verifyObject(values.get(obj(d)),d,n)));
     const failed=results.find(x=>x.status==='rejected');if(failed)throw failed.reason;
-    verifiedObjects+=objects.size;verificationBatches++;start=end;
+    verifiedObjects+=objects.size;verificationBatches++;
+    if(visit){for(const {b} of pairs){abort(signal);await visit(Object.freeze({...b}),values.get(obj(b.digest)).slice())}}
+    start=end;
    }
    return chain;
   }
-  const stats=(published)=>({scanMs,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm,published,mode:'stream-v1'});
+  const stats=(published)=>({scanMs,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm:readOnlyWarm&&!onVerifiedOutput,visitedUnchanged:!published&&!!onVerifiedOutput,published,mode:'stream-v1'});
   if(!claimed.pending){
-   check(await verify(count)===identity,'stream source identity mismatch');
-   const h=await store.read(header(g));check(h?.identity===identity&&h.count===total,'invalid published header');
-   let i=0;for await(const n of outputIndices(store,g,h,hash)){check(n===2*i+1,'invalid stream output order');i++}check(i===count,'invalid stream output count');
-   abort(signal);await source.assertStable?.();
-   const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
-   reused=total;return stats(false);
+   // Fused visitor uses a durable pin, while ordinary warm builds remain
+   // read-only. Sink must stage output until the complete build succeeds.
+   const pin=onVerifiedOutput?'pin:'+crypto.randomUUID():null;
+   if(pin)await store.atomic([key,GC_KEY,pin],t=>{
+    requireWritable(t);const live=state(t.get(key));
+    check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===identity&&!live.pending,'stale root');
+    check(t.get(pin)===null,'pin collision');t.put(pin,{generation:g,identity});
+   });
+   try{
+    const h=await store.read(header(g));check(h?.identity===identity&&h.count===total,'invalid published header');
+    let i=0;for await(const n of outputIndices(store,g,h,hash)){abort(signal);check(n===2*i+1,'invalid stream output order');i++}check(i===count,'invalid stream output count');
+    check(await verify(count,onVerifiedOutput)===identity,'stream source identity mismatch');
+    abort(signal);await source.assertStable?.();
+    const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===identity&&!live.pending,'stale root');
+    reused=total;return stats(false);
+   }finally{if(pin)await store.atomic([pin],t=>t.remove(pin),{writeOnly:[pin]})}
   }
   // The verified prefix supplies only a rolling digest. No per-node objects are retained.
   let chain=await verify(initial/2);

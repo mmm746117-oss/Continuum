@@ -1,7 +1,7 @@
 import {mkdir,mkdtemp,rm,writeFile,readFile,readdir,appendFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';import {createHash} from 'node:crypto';import assert from 'node:assert/strict';
-import {SQLiteStore,NextEngine,openFileSource,exportFile,planChunks} from '../native-sdk.mjs';
+import {SQLiteStore,NextEngine,StreamEngine,openFileSource,exportFile,buildAndExportStream,planChunks} from '../native-sdk.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url)),dir=await mkdtemp(join(tmpdir(),'continuum-sdk-')),rows=[];
 const run=async(label,fn)=>{try{rows.push({label,pass:true,...await fn()})}catch(e){rows.push({label,pass:false,error:String(e),stack:e.stack})}};
 let packageDir,db,input;
@@ -65,6 +65,23 @@ try{
   const out=join(dir,'stream.bin');const r=JSON.parse(success(cli('transform','--db',db,'--project','stream-cli','--input',input,'--output',out,'--stream','--chunk-kib','64','--budget-mib','8','--workers','4')));
   assert.equal(r.build.mode,'stream-v1');assert.equal(r.build.digestIndexBytes,0);assert.equal(r.build.computed,0);assert.deepEqual(await readFile(out),await readFile(join(dir,'edit.bin')));
  });
+ await run('Packed stream CLI fuses verified warm export',async()=>{
+  const out=join(dir,'stream-warm.bin');const r=JSON.parse(success(cli('transform','--db',db,'--project','stream-cli','--input',input,'--output',out,'--stream','--chunk-kib','64','--budget-mib','8','--workers','4')));
+  assert.equal(r.build.visitedUnchanged,true);assert.equal(r.build.published,false);assert.equal(r.build.computed,0);assert.equal(r.receipt.fused,true);assert.equal(r.receipt.additionalPayloadReads,0);
+  assert.deepEqual(await readFile(out),await readFile(join(dir,'edit.bin')));
+ });
+ await run('Fused stream corruption and cancellation leave no destination',async()=>{
+  const store=await SQLiteStore.open(db),source=await openFileSource(input),e=new StreamEngine(store,'stream-cli'),opts={...options,chunkBytes:65536};
+  try{
+   const g=(await e.inspect()).root.generation,entry=await store.read('entry:'+g+':17'),key='obj:'+entry.digest,old=await store.read(key),bad=old.slice();bad[0]^=1;
+   const out=join(dir,'fused-corrupt.bin');await store.atomic([key],t=>t.put(key,bad));
+   try{await assert.rejects(()=>buildAndExportStream(e,source,out,opts),/object integrity failure/);await assert.rejects(()=>readFile(out),/ENOENT/)}finally{await store.atomic([key],t=>t.put(key,old))}
+   const cancel=new AbortController();let delivered=0;
+   await assert.rejects(()=>e.buildStream(source,{...opts,signal:cancel.signal,onVerifiedOutput:()=>{delivered++;cancel.abort()}}),/AbortError/);
+   assert.equal(delivered,1);assert.equal((await store.scanKeys('pin:')).length,0);
+   assert(!(await readdir(dir)).some(n=>n.includes('.continuum-')&&n.endsWith('.tmp')));
+  }finally{await source.close();store.close()}
+ });
  await run('CLI maintenance and explicit inspection',async()=>{
   const result=JSON.parse(success(cli('gc','--db',db,'--page-size','32','--max-pages','1000')));assert(result.done);
   const state=JSON.parse(success(cli('inspect','--db',db,'--project','cli')));assert(state.project.root&&!state.project.pending&&!state.maintenance.active);
@@ -74,4 +91,4 @@ try{
  });
 }finally{await rm(dir,{recursive:true,force:true})}
 await mkdir(join(root,'next/results'),{recursive:true});await writeFile(join(root,'next/results/sdk.json'),JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));
-assert.equal(rows.length,5);assert(rows.every(x=>x.pass));
+assert.equal(rows.length,7);assert(rows.every(x=>x.pass));

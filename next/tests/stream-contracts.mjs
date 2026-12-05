@@ -43,5 +43,16 @@ export async function streamSuite(store,pool){
   const limited=new StreamEngine(store,'stream-budget');await reject(()=>limited.buildStream(new Blob([before]),{...opts,budgetBytes:1}),/managed reservation/);check((await limited.inspect()).epoch===0);
   await verify(e,edited);
  });
+ await run('Fused unchanged visitor preserves order, pin and buffer independence',async()=>{
+  let i=0;
+  const r=await e.buildStream(new Blob([edited]),{...opts,onVerifiedOutput:async(entry,b)=>{
+   check((await store.scanKeys('pin:')).length===1,'missing pin');
+   check(entry.id==='out-'+Math.floor(i/32),'fused order');
+   for(const x of b)check(x===(edited[i++]^165),'fused bytes');
+   b.fill(0);
+  }});
+  check(i===edited.length&&r.visitedUnchanged&&!r.published&&!r.readOnlyWarm);
+  check((await store.scanKeys('pin:')).length===0);await verify(e,edited);
+ });
  return rows;
 }
