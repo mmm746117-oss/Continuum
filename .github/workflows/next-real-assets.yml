@@ -11,7 +11,11 @@ permissions:
   actions: read
 jobs:
   actual-site:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
       CONTINUUM_CANDIDATE_TARBALL: ${{ github.workspace }}/candidate/continuum-next.tgz
@@ -31,9 +35,14 @@ jobs:
           path: candidate
       - run: npm install --ignore-scripts && npm run build
       - run: python examples/asset-bundle/qualify.py
+      - run: python examples/asset-bundle/qualify.py
+        env:
+          CONTINUUM_ASSET_SCALE: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: real-asset-bundle-evidence
-          path: next/results/real-asset-bundle.json
+          name: real-asset-bundle-${{ matrix.os }}
+          path: |
+            next/results/real-asset-bundle.json
+            next/results/scaled-asset-bundle.json
           if-no-files-found: error
