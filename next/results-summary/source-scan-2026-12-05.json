@@ -1,0 +1,34 @@
+{
+  "run": 47531267958,
+  "commit": "f1b7f0c94cc7db511685ce2bad2c8e2588a7bd1f",
+  "pass": true,
+  "bytes": 8388608,
+  "trials": 5,
+  "medianMs": {
+    "webkit": [
+      54,
+      26
+    ],
+    "chromium": [
+      375.9,
+      254.1
+    ],
+    "firefox": [
+      82,
+      71
+    ],
+    "windows": [
+      45.6621,
+      25.0488
+    ],
+    "linux": [
+      33.092241,
+      19.155789
+    ],
+    "macos": [
+      32.918209,
+      20.486334
+    ]
+  },
+  "scope": "Same owned immutable snapshot and publication, full stored verification in both arms, no external export or snapshot creation. Native in-memory SQLite, desktop browsers, not physical iPad."
+}

@@ -2,7 +2,7 @@
 import {parseArgs} from 'node:util';
 import {SQLiteStore,NextEngine,StreamEngine,selectExecution,planChunks,nativePool,openFileSource,exportFile,buildAndExportStream,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
 const help=`Continuum Next (private experimental SDK)
-  continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4 --stream|--auto]
+  continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4 --scan-concurrency 4 --stream|--auto]
   continuum-next inspect --db cache.sqlite --project example
   continuum-next export --db cache.sqlite --project example --output output.bin [--budget-mib 32]
   continuum-next discard --db cache.sqlite --project example --identity <pending-identity>
@@ -10,8 +10,8 @@ const help=`Continuum Next (private experimental SDK)
 Outputs never overwrite existing files. Use a stable input file and the same settings to resume.
 GC is explicitly resumable; it trims historical cache, not current published roots.
 `;
-const spec={auto:{type:'boolean'},stream:{type:'boolean'},db:{type:'string'},project:{type:'string'},input:{type:'string'},output:{type:'string'},op:{type:'string'},mask:{type:'string'},'chunk-kib':{type:'string'},'budget-mib':{type:'string'},workers:{type:'string'},identity:{type:'string'},'page-size':{type:'string'},'max-pages':{type:'string'}};
-const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers','stream','auto'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages']};
+const spec={auto:{type:'boolean'},stream:{type:'boolean'},db:{type:'string'},project:{type:'string'},input:{type:'string'},output:{type:'string'},op:{type:'string'},mask:{type:'string'},'chunk-kib':{type:'string'},'budget-mib':{type:'string'},workers:{type:'string'},'scan-concurrency':{type:'string'},identity:{type:'string'},'page-size':{type:'string'},'max-pages':{type:'string'}};
+const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers','scan-concurrency','stream','auto'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages']};
 const emit=o=>console.log(JSON.stringify(o,null,2));
 function number(v,def,min,max,label){
  if(v===undefined)return def;
@@ -39,16 +39,17 @@ async function main(){
   if(!['xor','copy','invert','parity'].includes(op)||v.mask!==undefined&&op!=='xor')throw Error('invalid operation/mask');
   const params=op==='xor'?{mask:number(v.mask,165,0,255,'mask')}:{};
   const chunkBytes=number(v['chunk-kib'],256,1,4096,'chunk size')*1024;
+  const scanConcurrency=number(v['scan-concurrency'],4,1,16,'scan concurrency');
   source=await openFileSource(v.input);
   if(workers)pool=nativePool(workers);
   if(v.auto&&v.stream)throw Error('choose --auto or --stream, not both');
   const selection=selectExecution(source.size,{chunkBytes,mode:v.stream?'stream':v.auto?'auto':'graph'});
   let result,receipt;
   if(selection.mode==='stream'){
-   const combined=await buildAndExportStream(engine,source,v.output,{name:op,params,chunkBytes,budgetBytes,pool,concurrency:workers||4,signal:controller.signal});
+   const combined=await buildAndExportStream(engine,source,v.output,{name:op,params,chunkBytes,budgetBytes,pool,concurrency:workers||4,scanConcurrency,signal:controller.signal});
    result=combined.build;receipt=combined.receipt;
   }else{
-   const plan=await planChunks(source,{name:op,params,chunkBytes,budgetBytes,pool,signal:controller.signal});
+   const plan=await planChunks(source,{name:op,params,chunkBytes,budgetBytes,pool,scanConcurrency,signal:controller.signal});
    await source.assertStable();
    result=await engine.build(plan,{budgetBytes,concurrency:workers||4,signal:controller.signal});
   }

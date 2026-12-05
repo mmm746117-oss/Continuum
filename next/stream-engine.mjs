@@ -4,6 +4,7 @@ import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
 import {outputIndices,pageKey} from './output-index.mjs';
 import {claimBuild} from './claim.mjs';
 import {cachedStreamIdentity,rememberStreamIdentity} from './immutable-source.mjs';
+import {scanSource} from './source-scan.mjs';
 const MAX_CHUNKS=500000,MAX_CHUNK=4*1048576,PAGE=128,HASH=/^[0-9a-f]{64}$/;
 const enc=new TextEncoder(),hash=v=>digest(enc.encode(JSON.stringify(v)));
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -18,16 +19,16 @@ async function verifyObject(v,d,size){check(v instanceof Uint8Array&&v.length===
  *  Input must be immutable. No resident graph or digest table; bounded batches only.
  */
 export class StreamEngine extends NextEngine{
- async buildStream(source,{name='xor',params={mask:165},chunkBytes=256*1024,budgetBytes=32*1048576,concurrency=4,pool,signal,onScan,onProgress,onVerifiedOutput,reuseSourceScan=false}={}){
+ async buildStream(source,{name='xor',params={mask:165},chunkBytes=256*1024,budgetBytes=32*1048576,concurrency=4,pool,signal,onScan,onProgress,onVerifiedOutput,reuseSourceScan=false,scanConcurrency=1}={}){
   check(!this.busy,'engine busy');this.busy=true;
-  try{return await this._stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress,onVerifiedOutput,reuseSourceScan})}
+  try{return await this._stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress,onVerifiedOutput,reuseSourceScan,scanConcurrency})}
   finally{this.busy=false}
  }
- async _stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress,onVerifiedOutput,reuseSourceScan}){
+ async _stream(source,{name,params,chunkBytes,budgetBytes,concurrency,pool,signal,onScan,onProgress,onVerifiedOutput,reuseSourceScan,scanConcurrency}){
   check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   const size=source?.size;
   check(integer(size,1,Number.MAX_SAFE_INTEGER)&&typeof source.slice==='function','invalid source');
-  check(integer(chunkBytes,1,MAX_CHUNK)&&integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16),'invalid stream options');
+  check(integer(chunkBytes,1,MAX_CHUNK)&&integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16)&&integer(scanConcurrency,1,16),'invalid stream options');
   check(['copy','invert','xor','parity'].includes(name),'stream supports unary kernels only');
   const config=canonicalParams(name,params),configText=JSON.stringify(config),count=Math.ceil(size/chunkBytes),total=count*2;
   check(count<=MAX_CHUNKS,'stream chunk count exceeds limit');
@@ -48,13 +49,14 @@ export class StreamEngine extends NextEngine{
   const started=performance.now();
   abort(signal);
   const saved=reuseSourceScan===true?cachedStreamIdentity(source,seed):null;
-  let scannedBytes=0;
+  let scannedBytes=0,scanMaxConcurrent=0,scanBatches=0;
   if(saved!==null){identity=saved;await onScan?.(size,size)}
   else{
-   for(let i=0;i<count;i++){
-    const b=await read(i);peak=Math.max(peak,reserve(b.length));identity=await extend(identity,i,await digest(b));
-    scannedBytes+=b.length;await onScan?.(Math.min(size,(i+1)*chunkBytes),size);
-   }
+   const scan=await scanSource(source,{chunkBytes,count,budgetBytes,scanConcurrency,signal,onDigest:async({i,n,sha256})=>{
+    identity=await extend(identity,i,sha256);
+    await onScan?.(Math.min(size,(i+1)*chunkBytes),size);
+   }});
+   scannedBytes=scan.scannedBytes;scanMaxConcurrent=scan.maxConcurrent;scanBatches=scan.batches;peak=Math.max(peak,scan.peak);
    abort(signal);if(reuseSourceScan===true)rememberStreamIdentity(source,seed,identity);
   }
   abort(signal);await source.assertStable?.();
@@ -104,7 +106,7 @@ export class StreamEngine extends NextEngine{
    }
    return chain;
   }
-  const stats=(published)=>({scanMs,scannedBytes,sourceScanReused:saved!==null,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm:readOnlyWarm&&!onVerifiedOutput,visitedUnchanged:!published&&!!onVerifiedOutput,published,mode:'stream-v1'});
+  const stats=(published)=>({scanMs,scannedBytes,scanMaxConcurrent,scanBatches,sourceScanReused:saved!==null,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm:readOnlyWarm&&!onVerifiedOutput,visitedUnchanged:!published&&!!onVerifiedOutput,published,mode:'stream-v1'});
   if(!claimed.pending){
    // Fused visitor uses a durable pin, while ordinary warm builds remain
    // read-only. Sink must stage output until the complete build succeeds.

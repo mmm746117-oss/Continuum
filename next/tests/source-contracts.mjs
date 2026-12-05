@@ -1,4 +1,4 @@
-import {StreamEngine,createImmutableSource,clearSourceScan} from '../sdk.mjs';
+import {StreamEngine,createImmutableSource,clearSourceScan,planChunks,NextEngine} from '../sdk.mjs';
 const check=(v,m='assertion failed')=>{if(!v)throw Error(m)};
 async function reject(fn,re){try{await fn()}catch(e){check(re.test(String(e)),String(e));return}throw Error('expected rejection')}
 export async function sourceSuite(store){
@@ -55,6 +55,24 @@ export async function sourceSuite(store){
   let i=0;await engine.visitPublished(budgetBytes,(_,b)=>{check(b.length===parts[i].length&&b.every((x,j)=>x===(parts[i][j]^165)),'output oracle');i++});check(i===parts.length);
   const median=(reuse,key)=>samples.filter(x=>x.reuseSourceScan===reuse).map(x=>x[key]).sort((a,b)=>a-b)[2];
   return {inputBytes:size,trials:5,samples,fullScanMedianMs:median(false,'wallMs'),reusedScanMedianMs:median(true,'wallMs'),fullScanPhaseMedianMs:median(false,'scanMs'),reusedScanPhaseMedianMs:median(true,'scanMs'),scope:'same owned snapshot and publication, full strict verification in both arms; excludes snapshot creation and external export; timing not gating'};
+ });
+ await run('Bounded concurrent scanning preserves identity and ordered progress',async()=>{
+  const b=new Uint8Array(19*1024+7);for(let i=0;i<b.length;i++)b[i]=(i*31+(i>>>10)*17)&255;
+  let active=0,max=0;
+  const source={size:b.length,slice(start,end){return {async arrayBuffer(){active++;max=Math.max(max,active);try{await new Promise(r=>setTimeout(r,0));return b.slice(start,end).buffer}finally{active--}}}}};
+  const opts={chunkBytes:1024,budgetBytes:8*1048576,concurrency:4};
+  const e=new StreamEngine(store,'parallel-scan'),first=await e.buildStream(source,opts);
+  max=0;const progress=[],warm=await e.buildStream(source,{...opts,scanConcurrency:4,onScan:(n,total)=>{check(total===b.length);progress.push(n)}});
+  check(first.identity===warm.identity&&first.generation===warm.generation&&!warm.published&&warm.scannedBytes===b.length);
+  check(warm.scanMaxConcurrent===4&&warm.scanBatches===5&&max===4&&active===0,'scan parallelism');
+  check(progress.length===20&&progress.every((n,i)=>n===Math.min(b.length,(i+1)*1024)),'ordered progress');
+  const p=await planChunks(source,{...opts,scanConcurrency:4}),q=await planChunks(source,opts);
+  check(p.scan.maxConcurrent===4&&q.scan.maxConcurrent===1);
+  const g=new NextEngine(store,'parallel-graph');const a=await g.build(p,opts),z=await g.build(q,opts);check(a.identity===z.identity&&!z.published);
+  const cancel=new AbortController();await reject(()=>e.buildStream(source,{...opts,scanConcurrency:4,signal:cancel.signal,onScan:()=>cancel.abort()}),/AbortError/);check(active===0,'unsettled read');
+  let inflight=0;const faulty={size:b.length,slice(start,end){return {async arrayBuffer(){inflight++;try{if(start===0)throw Error('injected scan failure');await new Promise(r=>setTimeout(r,1));return b.slice(start,end).buffer}finally{inflight--}}}}};
+  await reject(()=>e.buildStream(faulty,{...opts,scanConcurrency:4}),/injected scan failure/);check(inflight===0,'unsettled failure');
+  return {scanMaxConcurrent:warm.scanMaxConcurrent,scanBatches:warm.scanBatches};
  });
  return rows;
 }
