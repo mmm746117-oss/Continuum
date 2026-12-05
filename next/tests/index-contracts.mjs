@@ -19,14 +19,14 @@ export async function indexSuite(store){
  const rows=[],run=async(label,fn)=>{try{rows.push({label,pass:true,...await fn()})}catch(e){rows.push({label,pass:false,error:String(e),stack:e.stack})}};
  const p=await plan(),q=await plan(true),e=new NextEngine(store,'index-project');let first;
  await run('Multi-page index and bounded strict verification',async()=>{
-  first=await e.build(p,opts);check(first.published&&first.total===260&&first.verifiedObjects===260);
+  first=await e.build(p,opts);check(first.published&&first.total===260&&first.verifiedObjects===260&&first.digestIndexBytes===260*32);
   check(first.verificationBatches<260&&first.peakManagedBytes<=opts.budgetBytes);
   const h=await store.read('header:'+first.generation);
   check(h.outputCount===260&&h.outputPages===3&&!('outputs' in h));
   check((await store.scanKeys('out:'+first.generation+':')).length===3);
   await verify(e);
-  const warm=await e.build(p,opts);check(!warm.published&&warm.reused===260&&warm.verifiedObjects===260&&warm.verificationBatches<260);
-  return {verificationBatches:warm.verificationBatches,verifiedObjects:warm.verifiedObjects,peakManagedBytes:warm.peakManagedBytes};
+  const warm=await e.build(p,opts);check(!warm.published&&warm.reused===260&&warm.verifiedObjects===260&&warm.verificationBatches<260&&warm.digestIndexBytes===260*32);
+  return {verificationBatches:warm.verificationBatches,verifiedObjects:warm.verifiedObjects,peakManagedBytes:warm.peakManagedBytes,digestIndexBytes:warm.digestIndexBytes};
  });
  await run('Interrupted output-index write resumes without replacing old root',async()=>{
   let cut=false;const proxy={read:k=>store.read(k),readMany:k=>store.readMany(k),atomic:async(keys,fn,options)=>{

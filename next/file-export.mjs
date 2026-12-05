@@ -17,6 +17,7 @@ export async function exportFile(engine,destination,options={}){
    }
    hash.update(buffer);
   },options);
+  if(options.expectedGeneration!==undefined&&result.generation!==options.expectedGeneration)throw Error('published generation changed; retry explicit export');
   if(options.signal?.aborted)throw new DOMException('export cancelled','AbortError');
   await handle.sync();await handle.close();handle=null;
   if(options.signal?.aborted)throw new DOMException('export cancelled','AbortError');

@@ -1,0 +1,65 @@
+{
+  "run": 47467708052,
+  "commit": "559d75f048a0a26967659b51971b4e00c9d9aa48",
+  "scope": "32 MiB XOR, desktop Chromium, 36 runs, matched strict durable arms, non-durable direct stream separate",
+  "independentPythonOracle": true,
+  "mediansMs": {
+    "alpha": {
+      "cold": {
+        "scan": 676.8,
+        "build": 4001.5,
+        "export": 1265.2
+      },
+      "edit": {
+        "scan": 669.9,
+        "build": 3585.7,
+        "export": 1260.8
+      },
+      "repeat": {
+        "scan": 660.8,
+        "build": 1204.6,
+        "export": 1247.8
+      }
+    },
+    "nextInline": {
+      "cold": {
+        "scan": 660.7,
+        "build": 3286.3,
+        "export": 1290.5
+      },
+      "edit": {
+        "scan": 636.6,
+        "build": 2462.2,
+        "export": 1267.1
+      },
+      "repeat": {
+        "scan": 624.3,
+        "build": 1163.7,
+        "export": 1271
+      }
+    },
+    "nextWorkers": {
+      "cold": {
+        "scan": 642.4,
+        "build": 3196.5,
+        "export": 1286.9
+      },
+      "edit": {
+        "scan": 656.3,
+        "build": 2469.5,
+        "export": 1273.1
+      },
+      "repeat": {
+        "scan": 663.5,
+        "build": 1177.7,
+        "export": 1287
+      }
+    },
+    "directStreamTotal": {
+      "cold": 865,
+      "edit": 877.9,
+      "repeat": 849.3
+    }
+  },
+  "limitations": "Rounded log-derived medians, different runner from prior run; no direct third-party or physical-device speed claim"
+}

@@ -45,7 +45,7 @@ async function main(){
   await source.assertStable();
   const result=await engine.build(plan,{budgetBytes,concurrency:workers||4,signal:controller.signal});
   await source.assertStable();
-  const receipt=await exportFile(engine,v.output,{budgetBytes,signal:controller.signal});
+  const receipt=await exportFile(engine,v.output,{budgetBytes,signal:controller.signal,expectedGeneration:result.generation});
   emit({build:result,receipt,pool:pool?.stats()??null});
  }finally{process.off('SIGINT',cancel);try{await pool?.close()}finally{try{await source?.close()}finally{store?.close()}}}
 }
