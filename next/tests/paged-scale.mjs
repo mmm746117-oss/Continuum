@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 // Repeating groups deliberately stress descriptor/frontier metadata rather than
 // unique payload capacity. Each group is a five-node branching DAG.
 const count=Number(process.env.NEXT_PAGED_NODES??100000);
-assert([100000,1000000].includes(count));
+assert([20000,100000,1000000].includes(count));
+const compareHash=process.env.NEXT_PAGED_HASH_COMPARE==='1';
 const groups=count/5,recordBytes=16,budgetBytes=256*1024,concurrency=Number(process.env.NEXT_PAGED_CONCURRENCY??1);
 assert([1,4].includes(concurrency));
 const dir=await mkdtemp(join(tmpdir(),'continuum-paged-scale-')),file=join(dir,'plan.bin'),db=join(dir,'graph.sqlite');
@@ -67,6 +68,19 @@ try{
   const median=a=>[...a].sort((x,y)=>x-y)[1];
   report.verificationComparison={timings,summary:Object.fromEntries([1,8].map(w=>[w,median(timings.filter(x=>x.verifyWindow===w).map(x=>x.elapsedMs))]))};
   console.log('VERIFICATION COMPARISON',JSON.stringify(report.verificationComparison));
+ }
+ if(compareHash){
+  const timings=[];
+  for(let trial=0;trial<5;trial++)for(const nativeMetadataHash of trial%2?[true,false]:[false,true]){
+   store.close();store=await SQLiteStore.open(db,{nativeMetadataHash});e=new PagedGraphEngine(store,'scale');
+   const t=performance.now(),x=await e.buildPaged(p,{budgetBytes,concurrency,verifyWindow:8});
+   assert(!x.published&&x.identity===warm.identity&&x.generation===warm.generation&&x.verifiedObjects===count&&x.peakManagedBytes<=budgetBytes);
+   assert(nativeMetadataHash?x.nativeMetadataHashes>count:x.nativeMetadataHashes===0);
+   timings.push({trial,nativeMetadataHash,elapsedMs:performance.now()-t,nativeMetadataHashes:x.nativeMetadataHashes,verificationBatches:x.verificationBatches,verifiedPayloadReads:x.verifiedPayloadReads});
+  }
+  const median=a=>[...a].sort((x,y)=>x-y)[2];
+  report.metadataComparison={timings,summary:Object.fromEntries([false,true].map(w=>[w,median(timings.filter(x=>x.nativeMetadataHash===w).map(x=>x.elapsedMs))]))};
+  console.log('METADATA COMPARISON',JSON.stringify(report.metadataComparison));
  }
  store.close();store=null;report={...report,pass:true,descriptorBytes:(await stat(file)).size,dbBytes:(await stat(db)).size};
 }catch(e){report={...report,error:String(e),stack:e.stack};process.exitCode=1}
