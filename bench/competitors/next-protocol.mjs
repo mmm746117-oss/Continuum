@@ -8,6 +8,7 @@ const id=c=>'tile-'+key(c).replaceAll('/','-'),budget=8*1048576;
 const query=new URLSearchParams(location.search),fault=query.get('fault'),at=Number(query.get('at')??3);
 const backend=query.get('backend')??'idb';
 if(!['idb','opfs','opfs-worker','raw'].includes(backend))throw Error('invalid benchmark backend');
+const overlapVerification=query.get('overlap')==='1';
 const paged=query.get('paged')==='1';
 const optimized=query.get('optimized')==='1',fused=query.get('fused')==='1',plans=new Map();
 const stats={computed:0,staged:0,peakManagedBytes:0};
@@ -71,7 +72,7 @@ window.startTerrain=async(g)=>{
    if(!c||e.id!==(paged?'node-'+(source.length+i):id(c))||b.length!==byteSize(c)||e.digest!==oracle.generations[g].tiles[i].sha256)throw Error('fused output oracle mismatch');
    fusedBytes+=b.length;fusedHashes.push({key:key(c),sha256:e.digest});
   }:undefined;
-  const r=await (paged?engine.buildPaged.bind(engine):engine.build.bind(engine))(p,{budgetBytes:budget,concurrency:1,onVerifiedOutput,onProgress:async x=>{
+  const r=await (paged?engine.buildPaged.bind(engine):engine.build.bind(engine))(p,{budgetBytes:budget,concurrency:1,onVerifiedOutput,overlapVerification,onProgress:async x=>{
    stats.computed=prev.computed+x.computed;stats.staged=prev.staged+x.staged;stats.peakManagedBytes=Math.max(stats.peakManagedBytes,x.peakManagedBytes);
    if(fault==='after-commit'&&!paused&&x.computed===at){paused=true;window.terrainFault={g,phase:fault,i:at,stats:{...stats},root:await root(),committed:x.committed};await new Promise(()=>{})}
   }});
@@ -79,7 +80,7 @@ window.startTerrain=async(g)=>{
   const buildMs=performance.now()-buildStart,verifyStart=performance.now();
   if(r.visitedUnchanged&&(fusedHashes.length!==outputs.length||fusedBytes!==5505024))throw Error('fused output count');
   const result=r.visitedUnchanged?{generation:g,verified:fusedHashes.length,bytes:fusedBytes,hashes:fusedHashes,expectedStreamSha256:oracle.generations[g].streamSha256}:await visit(false),verifyMs=performance.now()-verifyStart;
-  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,paged,backend,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
+  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,paged,backend,overlapVerification,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
  }catch(e){report({pass:false,error:String(e),stack:e.stack,stats:{...stats}})}
 };
 window.terrainReady=true;
