@@ -58,11 +58,12 @@ export class NextEngine{
   check(!this.busy,'engine busy');
   return this.store.atomic([this.key,GC_KEY],t=>{requireWritable(t);const s=state(t.get(this.key));if(s.pending?.identity!==identity)return false;check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');t.put(this.key,{...s,epoch:s.epoch+1,pending:null});return true});
  }
- async build(plan,{budgetBytes=32*1048576,concurrency=4,signal,onProgress,onVerifiedOutput}={}){
+ async build(plan,{budgetBytes=32*1048576,concurrency=4,signal,onProgress,onVerifiedOutput,overlapVerification=false}={}){
   check(!this.busy,'engine busy');this.busy=true;
-  try{return await this._build(plan,{budgetBytes,concurrency,signal,onProgress,onVerifiedOutput})}finally{this.busy=false}
+  try{return await this._build(plan,{budgetBytes,concurrency,signal,onProgress,onVerifiedOutput,overlapVerification})}finally{this.busy=false}
  }
- async _build(plan,{budgetBytes,concurrency,signal,onProgress,onVerifiedOutput}){
+ async _build(plan,{budgetBytes,concurrency,signal,onProgress,onVerifiedOutput,overlapVerification}){
+  check(typeof overlapVerification==='boolean','invalid overlapVerification option');
   check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16),'invalid scheduler limits');
   const p=await prepare(plan),store=this.store,key=this.key,nodes=p.nodes;
@@ -72,7 +73,7 @@ export class NextEngine{
   abort(signal);
   const {state:claimed,readOnly:readOnlyWarm}=await claimBuild(store,key,p.identity,state);
   const entries=new DigestIndex(nodes.length),epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
-  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0,lookupBatches=0,workerVerifiedObjects=0;
+  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0,lookupBatches=0,workerVerifiedObjects=0,overlappedVerificationBatches=0;
   check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
   // Read metadata in bounded windows, validate each entry in topological order,
   // then hash every distinct payload in a budgeted window. No trusted-cache shortcut.
@@ -99,23 +100,36 @@ export class NextEngine{
      objects.set(e.digest,e.bytes);if(!compare)entries.append(e.digest);
      if(n.kind==='compute')checksToRun.push([n,e]);
     }
-    const identities=await Promise.allSettled(checksToRun.map(async ([n,e])=>checkedEntry(e,n,await action(n,entries,nodes))));
-    const wrong=identities.find(r=>r.status==='rejected');if(wrong)throw wrong.reason;
-    let payloads;
-    if(store.verifyInWorker===true&&typeof store.readVerifiedObjects==='function'){
-     const retain=new Set();
-     if(visit)for(let j=visitedOutputs;j<p.outputs.length&&p.outputs[j]<end;j++){
-      check(p.outputs[j]>=offset,'invalid fused output order');retain.add(metadata.get(keys[p.outputs[j]-offset]).digest);
+    const verifyIdentities=async()=>{
+     const identities=await Promise.allSettled(checksToRun.map(async ([n,e])=>checkedEntry(e,n,await action(n,entries,nodes))));
+     const wrong=identities.find(r=>r.status==='rejected');if(wrong)throw wrong.reason;
+    };
+    const verifyPayloads=async()=>{
+     let payloads;
+     if(store.verifyInWorker===true&&typeof store.readVerifiedObjects==='function'){
+      const retain=new Set();
+      if(visit)for(let j=visitedOutputs;j<p.outputs.length&&p.outputs[j]<end;j++){
+       check(p.outputs[j]>=offset,'invalid fused output order');retain.add(metadata.get(keys[p.outputs[j]-offset]).digest);
+      }
+      payloads=await store.readVerifiedObjects(objects,retain);workerVerifiedObjects+=objects.size;
+      for(const d of retain){const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===objects.get(d),'invalid retained payload')}
+     }else{
+      payloads=await store.readMany([...objects.keys()].map(objectKey));
+      const checks=await Promise.allSettled([...objects].map(async ([d,size])=>{
+       const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===size&&await digest(v)===d,'object integrity failure: '+d);
+      }));
+      const failed=checks.find(r=>r.status==='rejected');if(failed)throw failed.reason;
      }
-     payloads=await store.readVerifiedObjects(objects,retain);workerVerifiedObjects+=objects.size;
-     for(const d of retain){const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===objects.get(d),'invalid retained payload')}
-    }else{
-     payloads=await store.readMany([...objects.keys()].map(objectKey));
-     const checks=await Promise.allSettled([...objects].map(async ([d,size])=>{
-      const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===size&&await digest(v)===d,'object integrity failure: '+d);
-     }));
-     const failed=checks.find(r=>r.status==='rejected');if(failed)throw failed.reason;
-    }
+     return payloads;
+    };
+    let payloads;
+    if(overlapVerification&&checksToRun.length){
+     // The same bounded window is retained. Independent action hashes and
+     // payload reads/hashes can overlap; neither failure abandons in-flight work.
+     const results=await Promise.allSettled([verifyIdentities(),verifyPayloads()]);
+     const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;
+     payloads=results[1].value;overlappedVerificationBatches++;
+    }else{await verifyIdentities();payloads=await verifyPayloads()}
     verificationBatches++;verifiedObjects+=objects.size;
     if(visit){
      while(visitedOutputs<p.outputs.length&&p.outputs[visitedOutputs]<end){
@@ -143,7 +157,7 @@ export class NextEngine{
     await verifyRange(initial,false,onVerifiedOutput);
     if(onVerifiedOutput)check(visitedOutputs===p.outputs.length,'fused output count mismatch');
     abort(signal);const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===p.identity&&!live.pending,'stale root');
-    return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,readOnlyWarm:readOnlyWarm&&!pin,visitedUnchanged:!!pin,visitedOutputs,published:false};
+    return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,digestIndexBytes:entries.byteLength,readOnlyWarm:readOnlyWarm&&!pin,visitedUnchanged:!!pin,visitedOutputs,published:false};
    }finally{if(pin)await store.atomic([pin],t=>t.remove(pin),{writeOnly:[pin]})}
   }
   await verifyRange(initial);
@@ -252,7 +266,7 @@ export class NextEngine{
    t.put(headerKey(g),{identity:p.identity,count:nodes.length,...index.header});
    t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
   });
-  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,published:true};
+  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,digestIndexBytes:entries.byteLength,published:true};
  }
  async visitPublished(budgetBytes,visit,signal,{batchSize=32}={}){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(batchSize,1,128),'invalid export limits');
