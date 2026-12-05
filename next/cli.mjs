@@ -7,11 +7,13 @@ const help=`Continuum Next (private experimental SDK)
   continuum-next export --db cache.sqlite --project example --output output.bin [--budget-mib 32]
   continuum-next discard --db cache.sqlite --project example --identity <pending-identity>
   continuum-next gc --db cache.sqlite [--page-size 128 --max-pages 100]
+  continuum-next compact --db cache.sqlite
 Outputs never overwrite existing files. Use a stable input file and the same settings to resume.
 GC is explicitly resumable; it trims historical cache, not current published roots.
+Compact is separate blocking SQLite maintenance; stop other clients first, allow temporary disk space.
 `;
 const spec={auto:{type:'boolean'},stream:{type:'boolean'},db:{type:'string'},project:{type:'string'},input:{type:'string'},output:{type:'string'},op:{type:'string'},mask:{type:'string'},'chunk-kib':{type:'string'},'budget-mib':{type:'string'},workers:{type:'string'},'scan-concurrency':{type:'string'},identity:{type:'string'},'page-size':{type:'string'},'max-pages':{type:'string'}};
-const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers','scan-concurrency','stream','auto'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages']};
+const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers','scan-concurrency','stream','auto'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages'],compact:['db']};
 const emit=o=>console.log(JSON.stringify(o,null,2));
 function number(v,def,min,max,label){
  if(v===undefined)return def;
@@ -24,12 +26,13 @@ async function main(){
  if(!Object.hasOwn(allowed,command))throw Error('unknown command: '+command);
  const {values:v}=parseArgs({args,options:spec,strict:true,allowPositionals:false});
  if(Object.keys(v).some(k=>!allowed[command].includes(k)))throw Error('option not valid for '+command);
- for(const key of ['db',...(command==='gc'?[]:['project']),...(command==='transform'?['input','output']:command==='export'?['output']:command==='discard'?['identity']:[])])if(!v[key])throw Error('missing --'+key);
+ for(const key of ['db',...(['gc','compact'].includes(command)?[]:['project']),...(command==='transform'?['input','output']:command==='export'?['output']:command==='discard'?['identity']:[])])if(!v[key])throw Error('missing --'+key);
  const budgetBytes=number(v['budget-mib'],32,1,4096,'budget')*1048576;
  const controller=new AbortController(),cancel=()=>controller.abort();
  process.on('SIGINT',cancel);let store,pool,source;
  try{
   store=await SQLiteStore.open(v.db);
+  if(command==='compact'){const r=store.compact();emit(r);if(!r.checkpointComplete)process.exitCode=1;return}
   if(command==='gc'){emit(await collectGarbage(store,{pageSize:number(v['page-size'],128,1,512,'page size'),maxPages:number(v['max-pages'],100,1,1000000,'page count'),signal:controller.signal}));return}
   const engine=new StreamEngine(store,v.project);
   if(command==='inspect'){emit({project:await engine.inspect(),maintenance:await inspectMaintenance(store)});return}
