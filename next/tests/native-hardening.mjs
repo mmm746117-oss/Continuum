@@ -46,15 +46,17 @@ try{
   let socket,client;
   try{
    const port=Number(new URL(service.url).port);
-   socket=connect(port,'127.0.0.1');socket.on('error',()=>{});
+   socket=connect(port,'127.0.0.1');socket.on('error',()=>{});socket.resume();
    const closed=new Promise(resolve=>socket.once('close',resolve));
    await new Promise((resolve,reject)=>{socket.once('connect',resolve);socket.once('error',reject)});
    socket.write('POST /v1/kernel HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer '+token+'\r\nContent-Type: '+FRAME_TYPE+'\r\nContent-Length: 16\r\n\r\n');
    const until=async(fn,ms)=>{const t=Date.now();while(!fn()){if(Date.now()-t>ms)throw Error('condition timeout');await new Promise(r=>setTimeout(r,20))}};
    await until(()=>service.stats().active===1,800);
+   // Observe server-side release independently of client TCP notification.
+   await until(()=>service.stats().active===0&&service.stats().connections===0,3000);
    let timer;
    try{await Promise.race([closed,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('socket deadline failed')),4000)})])}finally{clearTimeout(timer)}
-   await until(()=>service.stats().active===0,2000);
+   assert.equal(service.stats().active,0);
    client=new RemoteExecutor({endpoints:[service.url],token,maxBytes:1024,concurrency:1,timeoutMs:5000});
    const b=Uint8Array.of(4,5,6),out=await client.run('copy',{},[b],b.length);assert.deepEqual(out,b);
    return {stats:service.stats()};
