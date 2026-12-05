@@ -26,6 +26,7 @@ jobs:
       - run: node next/tests/gc-native.mjs
       - run: node next/tests/index-native.mjs
       - run: node next/tests/export-native.mjs
+      - run: node next/tests/lookup-native.mjs
       - run: node next/tests/stream-native.mjs
       - run: node next/tests/sdk-native.mjs
       - uses: actions/upload-artifact@v4
@@ -38,6 +39,7 @@ jobs:
             next/results/native-gc.json
             next/results/native-index.json
             next/results/native-export.json
+            next/results/native-lookup.json
             next/results/native-stream.json
             next/results/sdk.json
             next/results/package/
@@ -61,6 +63,7 @@ jobs:
       - run: NEXT_GC=1 python next/tests/browser.py
       - run: NEXT_INDEX=1 python next/tests/browser.py
       - run: NEXT_EXPORT=1 python next/tests/browser.py
+      - run: NEXT_LOOKUP=1 python next/tests/browser.py
       - run: NEXT_STREAM=1 python next/tests/browser.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -72,4 +75,5 @@ jobs:
             next/results/${{ matrix.browser }}-gc.json
             next/results/${{ matrix.browser }}-index.json
             next/results/${{ matrix.browser }}-export.json
+            next/results/${{ matrix.browser }}-lookup.json
             next/results/${{ matrix.browser }}-stream.json

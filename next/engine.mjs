@@ -73,7 +73,7 @@ export class NextEngine{
    t.put(key,next);return next;
   });
   const entries=new DigestIndex(nodes.length),epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
-  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0;
+  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0,lookupBatches=0;
   check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
   // Read metadata in bounded windows, validate each entry in topological order,
   // then hash every distinct payload in a budgeted window. No trusted-cache shortcut.
@@ -106,21 +106,57 @@ export class NextEngine{
    const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length,'invalid published header');
    let outputCount=0;for await(const i of outputIndices(store,g,header,hash)){check(i===p.outputs[outputCount++],'published output mismatch')}check(outputCount===p.outputs.length,'published output count');
    const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
-   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:entries.byteLength,published:false};
+   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,published:false};
   }
-  async function evaluate(i){
-   abort(signal);const n=nodes[i],a=await action(n,entries,nodes);
-   if(n.kind==='source'){
-    const old=await store.read(objectKey(n.sha256));
-    if(old!==null){check(old instanceof Uint8Array&&old.length===n.bytes&&await digest(old)===n.sha256,'source object corrupt');return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:null,kind:'reuse'}}
-    const out=new Uint8Array(n.bytes);await n.load(out,signal);abort(signal);check(out.length===n.bytes&&await digest(out)===n.sha256,'source digest mismatch');
-    return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:out,kind:'source'};
+  async function lookup(keys){
+   const list=[...new Set(keys)],values=new Map();
+   for(let offset=0;offset<list.length;offset+=512){
+    const rows=await store.readMany(list.slice(offset,offset+512));lookupBatches++;
+    for(const [k,v] of rows)values.set(k,v);
    }
-   const cached=await store.read(actionKey(a));
-   if(cached!==null){check(cached.bytes===n.bytes&&HASH.test(cached.digest),'invalid action cache');await object(store,cached.digest,n.bytes);return {entry:{id:n.id,bytes:n.bytes,digest:cached.digest,action:a},value:null,kind:'reuse'}}
-   const inputs=[];for(const dep of n.deps)inputs.push(await object(store,entries.get(dep),nodes[dep].bytes))
-   const out=new Uint8Array(n.bytes);await n.compute(inputs,out,signal);abort(signal);check(out.length===n.bytes,'invalid output length');
-   return {entry:{id:n.id,bytes:n.bytes,digest:await digest(out),action:a},value:out,kind:'compute'};
+   return values;
+  }
+  // Resolve actions first; only fetch payloads required by cache hits or misses.
+  // The ready batch's existing reservation covers all retained payloads and copies.
+  // Every distinct stored object is still independently hashed before use.
+  async function evaluateBatch(batch){
+   const tasks=await Promise.all(batch.map(async i=>({i,n:nodes[i],a:await action(nodes[i],entries,nodes)})));
+   const cache=await lookup(tasks.filter(t=>t.a!==null).map(t=>actionKey(t.a)));
+   const required=new Map();
+   function need(d,bytes,optional){
+    const old=required.get(d);check(!old||old.bytes===bytes,'inconsistent object size');
+    required.set(d,{bytes,optional:optional&&(!old||old.optional)});
+   }
+   for(const t of tasks){
+    const {n,a}=t;
+    if(n.kind==='source'){need(n.sha256,n.bytes,true);continue}
+    const c=cache.get(actionKey(a));t.cached=c;
+    if(c!==null){check(c?.bytes===n.bytes&&HASH.test(c.digest),'invalid action cache');need(c.digest,n.bytes,false)}
+    else for(const dep of n.deps)need(entries.get(dep),nodes[dep].bytes,false);
+   }
+   const payloads=await lookup([...required.keys()].map(objectKey));
+   const checks=await Promise.allSettled([...required].map(async ([d,need])=>{
+    const v=payloads.get(objectKey(d));
+    if(v===null&&need.optional)return;
+    check(v instanceof Uint8Array&&v.length===need.bytes&&await digest(v)===d,'object integrity failure: '+d);
+   }));
+   const invalid=checks.find(r=>r.status==='rejected');if(invalid)throw invalid.reason;
+   abort(signal);
+   async function evaluate({n,a,cached}){
+    abort(signal);
+    if(n.kind==='source'){
+     const old=payloads.get(objectKey(n.sha256));
+     if(old!==null)return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:null,kind:'reuse'};
+     const out=new Uint8Array(n.bytes);await n.load(out,signal);abort(signal);check(out.length===n.bytes&&await digest(out)===n.sha256,'source digest mismatch');
+     return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:out,kind:'source'};
+    }
+    if(cached!==null)return {entry:{id:n.id,bytes:n.bytes,digest:cached.digest,action:a},value:null,kind:'reuse'};
+    // Independent copies preserve the previous callback isolation contract.
+    const inputs=n.deps.map(dep=>payloads.get(objectKey(entries.get(dep))).slice());
+    const out=new Uint8Array(n.bytes);await n.compute(inputs,out,signal);abort(signal);check(out.length===n.bytes,'invalid output length');
+    return {entry:{id:n.id,bytes:n.bytes,digest:await digest(out),action:a},value:out,kind:'compute'};
+   }
+   return Promise.allSettled(tasks.map(evaluate));
   }
   for(let i=initial;i<nodes.length;){
    abort(signal);
@@ -133,7 +169,7 @@ export class NextEngine{
    }
    check(batch.length>0,'scheduler deadlock');peak=Math.max(peak,reserved);maxConcurrent=Math.max(maxConcurrent,batch.length);
    // Wait for every callback to settle even if one fails; no background work leaks.
-   const results=await Promise.allSettled(batch.map(evaluate));
+   const results=await evaluateBatch(batch);
    const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
    const work=results.map(r=>r.value);abort(signal);
    const keys=[key,GC_KEY];
@@ -177,7 +213,7 @@ export class NextEngine{
    t.put(headerKey(g),{identity:p.identity,count:nodes.length,...index.header});
    t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
   });
-  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:entries.byteLength,published:true};
+  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,published:true};
  }
  async visitPublished(budgetBytes,visit,signal,{batchSize=32}={}){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(batchSize,1,128),'invalid export limits');

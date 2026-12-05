@@ -1,0 +1,23 @@
+{
+  "run": 47470360515,
+  "commit": "7f2bf1259cf882e2805180d71131f84914cf8399",
+  "pass": true,
+  "rows": 40,
+  "trialsPerArmPhase": 5,
+  "managedBudgetBytes": 8388608,
+  "medianLaunchToVerifiedMs": {
+    "next": {
+      "cold": 1474.975841,
+      "resumeBase": 1267.603092,
+      "resumeEdit": 1053.394476,
+      "warm": 610.915667
+    },
+    "durably": {
+      "cold": 6390.237252,
+      "resumeBase": 11442.200159,
+      "resumeEdit": 10425.422602,
+      "warm": 144.264372
+    }
+  },
+  "scope": "2048x2048 terrain, real Durably 0.17.0, graceful persistent context close, same acknowledged output count, distinct leases, verification, storage and memory reservations. External byte export independently checked but timed separately. Not formal M0 qualification."
+}

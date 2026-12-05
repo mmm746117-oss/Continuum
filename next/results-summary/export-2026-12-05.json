@@ -1,0 +1,38 @@
+{
+  "run": 47470780360,
+  "commit": "127fbac0b431fefe1aef6028b53409f44ce3a6e5",
+  "pass": true,
+  "bytes": 16777216,
+  "trials": 5,
+  "readBatches": {
+    "serial": 128,
+    "batched": 6
+  },
+  "medianMs": {
+    "windows": [
+      37.0406,
+      25.5491
+    ],
+    "linux": [
+      23.340414,
+      14.22131
+    ],
+    "macos": [
+      63.011042,
+      33.842167
+    ],
+    "chromium": [
+      292.4,
+      261.4
+    ],
+    "firefox": [
+      89,
+      52
+    ],
+    "webkit": [
+      50,
+      25
+    ]
+  },
+  "scope": "serial-sized versus batched verified reads of same warm generation, external sink writes excluded; native SQLite in-memory, browser IndexedDB; not physical iPad timing."
+}
