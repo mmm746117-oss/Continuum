@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import {parseArgs} from 'node:util';
-import {SQLiteStore,NextEngine,StreamEngine,planChunks,nativePool,openFileSource,exportFile,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
+import {SQLiteStore,NextEngine,StreamEngine,selectExecution,planChunks,nativePool,openFileSource,exportFile,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
 const help=`Continuum Next (private experimental SDK)
-  continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4 --stream]
+  continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4 --stream|--auto]
   continuum-next inspect --db cache.sqlite --project example
   continuum-next export --db cache.sqlite --project example --output output.bin [--budget-mib 32]
   continuum-next discard --db cache.sqlite --project example --identity <pending-identity>
@@ -10,8 +10,8 @@ const help=`Continuum Next (private experimental SDK)
 Outputs never overwrite existing files. Use a stable input file and the same settings to resume.
 GC is explicitly resumable; it trims historical cache, not current published roots.
 `;
-const spec={stream:{type:'boolean'},db:{type:'string'},project:{type:'string'},input:{type:'string'},output:{type:'string'},op:{type:'string'},mask:{type:'string'},'chunk-kib':{type:'string'},'budget-mib':{type:'string'},workers:{type:'string'},identity:{type:'string'},'page-size':{type:'string'},'max-pages':{type:'string'}};
-const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers','stream'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages']};
+const spec={auto:{type:'boolean'},stream:{type:'boolean'},db:{type:'string'},project:{type:'string'},input:{type:'string'},output:{type:'string'},op:{type:'string'},mask:{type:'string'},'chunk-kib':{type:'string'},'budget-mib':{type:'string'},workers:{type:'string'},identity:{type:'string'},'page-size':{type:'string'},'max-pages':{type:'string'}};
+const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers','stream','auto'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages']};
 const emit=o=>console.log(JSON.stringify(o,null,2));
 function number(v,def,min,max,label){
  if(v===undefined)return def;
@@ -31,7 +31,7 @@ async function main(){
  try{
   store=await SQLiteStore.open(v.db);
   if(command==='gc'){emit(await collectGarbage(store,{pageSize:number(v['page-size'],128,1,512,'page size'),maxPages:number(v['max-pages'],100,1,1000000,'page count'),signal:controller.signal}));return}
-  const engine=v.stream?new StreamEngine(store,v.project):new NextEngine(store,v.project);
+  const engine=new StreamEngine(store,v.project);
   if(command==='inspect'){emit({project:await engine.inspect(),maintenance:await inspectMaintenance(store)});return}
   if(command==='discard'){if(!/^[a-f0-9]{64}$/.test(v.identity))throw Error('invalid pending identity');emit({discarded:await engine.discardPending(v.identity)});return}
   if(command==='export'){emit(await exportFile(engine,v.output,{budgetBytes,signal:controller.signal}));return}
@@ -41,8 +41,10 @@ async function main(){
   const chunkBytes=number(v['chunk-kib'],256,1,4096,'chunk size')*1024;
   source=await openFileSource(v.input);
   if(workers)pool=nativePool(workers);
+  if(v.auto&&v.stream)throw Error('choose --auto or --stream, not both');
+  const selection=selectExecution(source.size,{chunkBytes,mode:v.stream?'stream':v.auto?'auto':'graph'});
   let result;
-  if(v.stream){result=await engine.buildStream(source,{name:op,params,chunkBytes,budgetBytes,pool,concurrency:workers||4,signal:controller.signal})}
+  if(selection.mode==='stream'){result=await engine.buildStream(source,{name:op,params,chunkBytes,budgetBytes,pool,concurrency:workers||4,signal:controller.signal})}
   else{
    const plan=await planChunks(source,{name:op,params,chunkBytes,budgetBytes,pool,signal:controller.signal});
    await source.assertStable();
@@ -50,7 +52,7 @@ async function main(){
   }
   await source.assertStable();
   const receipt=await exportFile(engine,v.output,{budgetBytes,signal:controller.signal,expectedGeneration:result.generation});
-  emit({build:result,receipt,pool:pool?.stats()??null});
+  emit({selection,build:result,receipt,pool:pool?.stats()??null});
  }finally{process.off('SIGINT',cancel);try{await pool?.close()}finally{try{await source?.close()}finally{store?.close()}}}
 }
 try{await main()}catch(e){console.error(String(e));process.exitCode=1}
