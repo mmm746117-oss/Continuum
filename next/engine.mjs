@@ -1,9 +1,11 @@
 import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
 import {makeIndex,outputIndices,pageKey} from './output-index.mjs';
 import {DigestIndex} from './digest-index.mjs';
+import {claimBuild} from './claim.mjs';
 const MAX_NODES=100000, MAX_BYTES=64*1048576,ID=/^[A-Za-z0-9._-]{1,80}$/,HASH=/^[a-f0-9]{64}$/;
 const enc=new TextEncoder();
-export async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
+const HEX=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'));
+export async function digest(bytes){const d=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));let hex='';for(let i=0;i<d.length;i++)hex+=HEX[d[i]];return hex}
 const hash=v=>digest(enc.encode(JSON.stringify(v)));
 const abort=s=>{if(s?.aborted)throw new DOMException('cancelled','AbortError')};
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -66,12 +68,7 @@ export class NextEngine{
   // Preflight every reservation before creating a durable frontier.
   for(const n of nodes)check(reserve(n,nodes)<=budgetBytes,'managed reservation rejected: '+n.id);
   abort(signal);
-  const claimed=await store.atomic([key,GC_KEY],t=>{
-   requireWritable(t);const s=state(t.get(key));check(!s.pending||s.pending.identity===p.identity,'different pending plan; discard explicitly');
-   check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');
-   const next={...s,epoch:s.epoch+1,pending:s.pending??(s.root?.identity===p.identity?null:{identity:p.identity,generation:crypto.randomUUID(),committed:0})};
-   t.put(key,next);return next;
-  });
+  const {state:claimed,readOnly:readOnlyWarm}=await claimBuild(store,key,p.identity,state);
   const entries=new DigestIndex(nodes.length),epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
   const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0,lookupBatches=0;
   check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
@@ -80,19 +77,27 @@ export class NextEngine{
   async function verifyRange(count,compare=false){
    for(let offset=0;offset<count;){
     abort(signal);let end=offset,bytes=0;
-    while(end<count&&end-offset<Math.min(128,concurrency*8)){
+    while(end<count&&end-offset<128){
      const r=6*nodes[end].bytes+8192;
      if(bytes+r>budgetBytes)break;bytes+=r;end++;
     }
     check(end>offset,'verification reservation rejected');peak=Math.max(peak,bytes);
     const keys=Array.from({length:end-offset},(_,j)=>entryKey(g,offset+j));
-    const metadata=await store.readMany(keys),objects=new Map();
+    const metadata=await store.readMany(keys),objects=new Map(),checksToRun=[];
+    // First validate entry shape and fill the bounded digest window in
+    // topological order, then compute all dependent action hashes concurrently.
+    // Plan dependencies are constrained to earlier indices; payloads must
+    // still be hashed and every action identity checked before acceptance.
     for(let i=offset;i<end;i++){
-     const n=nodes[i],e=checkedEntry(metadata.get(keys[i-offset]),n,await action(n,entries,nodes));
+     const n=nodes[i],e=metadata.get(keys[i-offset]);
+     check(e&&e.id===n.id&&e.bytes===n.bytes&&HASH.test(e.digest)&&(n.kind==='source'?e.action===null&&e.digest===n.sha256:HASH.test(e.action)),'entry identity mismatch: '+n.id);
      if(compare)check(e.digest===entries.get(i),'frontier changed');
      if(objects.has(e.digest))check(objects.get(e.digest)===e.bytes,'inconsistent object size');
      objects.set(e.digest,e.bytes);if(!compare)entries.append(e.digest);
+     if(n.kind==='compute')checksToRun.push([n,e]);
     }
+    const identities=await Promise.allSettled(checksToRun.map(async ([n,e])=>checkedEntry(e,n,await action(n,entries,nodes))));
+    const wrong=identities.find(r=>r.status==='rejected');if(wrong)throw wrong.reason;
     const payloads=await store.readMany([...objects.keys()].map(objectKey));
     const checks=await Promise.allSettled([...objects].map(async ([d,size])=>{
      const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===size&&await digest(v)===d,'object integrity failure: '+d);
@@ -105,8 +110,8 @@ export class NextEngine{
   if(!claimed.pending){
    const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length,'invalid published header');
    let outputCount=0;for await(const i of outputIndices(store,g,header,hash)){check(i===p.outputs[outputCount++],'published output mismatch')}check(outputCount===p.outputs.length,'published output count');
-   const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
-   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,published:false};
+   abort(signal);const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
+   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,lookupBatches,digestIndexBytes:entries.byteLength,readOnlyWarm,published:false};
   }
   async function lookup(keys){
    const list=[...new Set(keys)],values=new Map();

@@ -2,6 +2,7 @@ import {NextEngine,digest} from './engine.mjs';
 import {canonicalParams,kernel,KERNEL_VERSION} from './operators.mjs';
 import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
 import {outputIndices,pageKey} from './output-index.mjs';
+import {claimBuild} from './claim.mjs';
 const MAX_CHUNKS=500000,MAX_CHUNK=4*1048576,PAGE=128,HASH=/^[0-9a-f]{64}$/;
 const enc=new TextEncoder(),hash=v=>digest(enc.encode(JSON.stringify(v)));
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -50,13 +51,7 @@ export class StreamEngine extends NextEngine{
   abort(signal);await source.assertStable?.();
   const scanMs=performance.now()-started;
   const store=this.store,key=this.key;
-  const claimed=await store.atomic([key,GC_KEY],t=>{
-   requireWritable(t);const s=state(t.get(key));
-   check(!s.pending||s.pending.identity===identity,'different pending plan; discard explicitly');
-   check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');
-   const next={...s,epoch:s.epoch+1,pending:s.pending??(s.root?.identity===identity?null:{identity,generation:crypto.randomUUID(),committed:0})};
-   t.put(key,next);return next;
-  });
+  const {state:claimed,readOnly:readOnlyWarm}=await claimBuild(store,key,identity,state);
   const epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation,initial=claimed.pending?.committed??total;
   check(typeof g==='string'&&integer(initial,0,total)&&initial%2===0,'invalid stream frontier');
   function windowEnd(start,end,verification=false){
@@ -74,10 +69,16 @@ export class StreamEngine extends NextEngine{
     abort(signal);const end=windowEnd(start,chunks,true),keys=[];
     for(let i=start;i<end;i++)keys.push(entry(g,2*i),entry(g,2*i+1));
     const rows=await store.readMany(keys),objects=new Map(),actions=new Map();
+    // Action hashes are independent of the rolling source identity.
+    const pairs=[];
     for(let i=start;i<end;i++){
      const a=rows.get(entry(g,2*i)),b=rows.get(entry(g,2*i+1)),n=bytesAt(i);
      check(a?.id==='in-'+i&&a.bytes===n&&a.action===null&&HASH.test(a.digest),'invalid stream source entry');
-     const ak=await action(a.digest,n);
+     pairs.push({a,b,n,i});
+    }
+    const hashed=await Promise.allSettled(pairs.map(async p=>({...p,ak:await action(p.a.digest,p.n)})));
+    const wrong=hashed.find(r=>r.status==='rejected');if(wrong)throw wrong.reason;
+    for(const {value:{a,b,n,i,ak}} of hashed){
      check(b?.id==='out-'+i&&b.bytes===n&&b.action===ak&&HASH.test(b.digest),'invalid stream output entry');
      for(const e of [a,b]){if(objects.has(e.digest))check(objects.get(e.digest)===n,'inconsistent object size');objects.set(e.digest,n)}
      if(actions.has(ak))check(actions.get(ak).digest===b.digest,'inconsistent action');
@@ -92,7 +93,7 @@ export class StreamEngine extends NextEngine{
    }
    return chain;
   }
-  const stats=(published)=>({scanMs,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,published,mode:'stream-v1'});
+  const stats=(published)=>({scanMs,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm,published,mode:'stream-v1'});
   if(!claimed.pending){
    check(await verify(count)===identity,'stream source identity mismatch');
    const h=await store.read(header(g));check(h?.identity===identity&&h.count===total,'invalid published header');

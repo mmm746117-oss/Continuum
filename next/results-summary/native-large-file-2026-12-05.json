@@ -1,0 +1,28 @@
+{
+  "run": 47471598785,
+  "commit": "26ffde1b8a80708e003c0c1d0fbcae73050bb348",
+  "pass": true,
+  "bytes": 536870912,
+  "chunks": 1024,
+  "nodes": 2048,
+  "checkpoint": 258,
+  "exitCode": 73,
+  "peakManagedBytes": 31539200,
+  "digestIndexBytes": 0,
+  "wallMs": {
+    "cold": 16945.065138,
+    "interruptedEdit": 1701.541638,
+    "oldPublicationExport": 2461.913893,
+    "resumeEdit": 13215.75418,
+    "unchanged": 7108.696282
+  },
+  "unchanged": {
+    "scanMs": 810.130964,
+    "buildMs": 2972.234069,
+    "reused": 2048,
+    "computed": 0
+  },
+  "baseSha256": "15c67d33ee33c9a903107af0bcda070aae89a1ae4f54064e3ecf4fb8d23f79e3",
+  "editedSha256": "8e83f9e2a0c6cf3c10f183c7c2e3236dcc5c1c13c93b66eacce6f43f18b5fecd",
+  "scope": "Linux CI, SQLite WAL FULL, real regular file, explicit process.exit after committed batch, independent Python output SHA256. Not physical power loss or total RSS."
+}
