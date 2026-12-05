@@ -32,7 +32,7 @@ def launch(p,profile,kind,fault=False,at=3):
         page.on('pageerror',lambda e:print('PAGE ERROR',kind,e,flush=True))
         url=next_url if kind.startswith('next') else durably_url
         if kind=='next-opt':url+='?optimized=1'
-        if fault:url+=f'{"&" if "?" in url else "?"}fault={"after-commit" if kind=="next" else "before"}&at={at}'
+        if fault:url+=f'{"&" if "?" in url else "?"}fault={"after-commit" if kind.startswith("next") else "before"}&at={at}'
         page.goto(url)
         page.wait_for_function('window.terrainReady || window.terrainResult',timeout=60000)
         assert page.evaluate('crossOriginIsolated'),kind
