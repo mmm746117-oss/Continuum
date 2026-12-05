@@ -16,7 +16,7 @@ const objectKey=d=>'obj:'+d, actionKey=d=>'act:'+d, entryKey=(g,i)=>'entry:'+g+'
 const blank=()=>({format:'next-v1',epoch:0,root:null,pending:null});
 function state(s){s??=blank();check(s.format==='next-v1'&&Number.isSafeInteger(s.epoch)&&s.epoch>=0,'invalid state');return s}
 function fenced(s,epoch,g,committed){check(s.epoch===epoch&&s.pending?.generation===g&&s.pending?.committed===committed,'stale writer')}
-async function prepare(plan){
+async function prepare(plan,hash){
  check(Array.isArray(plan?.nodes)&&integer(plan.nodes.length,1,MAX_NODES),'invalid nodes');
  check(Array.isArray(plan.outputs)&&integer(plan.outputs.length,1,MAX_NODES)&&new Set(plan.outputs).size===plan.outputs.length,'invalid outputs');
  const seen=new Map(),nodes=[];
@@ -39,7 +39,7 @@ async function prepare(plan){
  const identity=await hash(['next-plan-v1',nodes.map(n=>n.kind==='source'?[n.id,n.kind,n.bytes,n.sha256]:[n.id,n.kind,n.bytes,n.operator,n.version,n.config,n.deps,n.scratch]),outputs]);
  return {nodes,outputs,identity};
 }
-async function action(n,entries,nodes){
+async function action(n,entries,nodes,hash){
  return n.kind==='source'?null:hash(['next-action-v1',n.operator,n.version,n.config,n.bytes,n.deps.map(i=>[entries.get(i),nodes[i].bytes])]);
 }
 function reserve(n,nodes){return 6*(n.bytes+n.deps.reduce((s,i)=>s+nodes[i].bytes,0))+n.scratch+8192}
@@ -66,7 +66,15 @@ export class NextEngine{
   check(typeof overlapVerification==='boolean','invalid overlapVerification option');
   check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16),'invalid scheduler limits');
-  const p=await prepare(plan),store=this.store,key=this.key,nodes=p.nodes;
+  const store=this.store,key=this.key;
+  // Match indexed/stream engines: opt-in trusted native SHA-256 for canonical
+  // metadata only. Payloads always use WebCrypto; no identity format change.
+  let nativeMetadataHashes=0;
+  const hash=async v=>{const bytes=enc.encode(JSON.stringify(v)),native=store.hashMetadata?.(bytes);
+   if(native!==null&&native!==undefined){check(typeof native==='string'&&HASH.test(native),'invalid native metadata hash');nativeMetadataHashes++;return native}
+   return digest(bytes);
+  };
+  const p=await prepare(plan,hash),nodes=p.nodes;
   if(onVerifiedOutput)check(p.outputs.every((v,i)=>i===0||v>p.outputs[i-1]),'fused graph outputs must be in topological order');
   // Preflight every reservation before creating a durable frontier.
   for(const n of nodes)check(reserve(n,nodes)<=budgetBytes,'managed reservation rejected: '+n.id);
@@ -101,8 +109,14 @@ export class NextEngine{
      if(n.kind==='compute')checksToRun.push([n,e]);
     }
     const verifyIdentities=async()=>{
-     const identities=await Promise.allSettled(checksToRun.map(async ([n,e])=>checkedEntry(e,n,await action(n,entries,nodes))));
+     const identities=await Promise.allSettled(checksToRun.map(async ([n,e])=>checkedEntry(e,n,await action(n,entries,nodes,hash))));
      const wrong=identities.find(r=>r.status==='rejected');if(wrong)throw wrong.reason;
+    };
+    const actionKeys=[...new Set(checksToRun.map(([,e])=>actionKey(e.action)))];
+    const checkActions=records=>{
+     for(const [n,e] of checksToRun){const a=records.get(actionKey(e.action));
+      check(a?.bytes===n.bytes&&a.digest===e.digest,'action cache integrity failure: '+n.id);
+     }
     };
     const verifyPayloads=async()=>{
      let payloads;
@@ -111,10 +125,13 @@ export class NextEngine{
       if(visit)for(let j=visitedOutputs;j<p.outputs.length&&p.outputs[j]<end;j++){
        check(p.outputs[j]>=offset,'invalid fused output order');retain.add(metadata.get(keys[p.outputs[j]-offset]).digest);
       }
+      checkActions(await store.readMany(actionKeys));
       payloads=await store.readVerifiedObjects(objects,retain);workerVerifiedObjects+=objects.size;
       for(const d of retain){const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===objects.get(d),'invalid retained payload')}
      }else{
-      payloads=await store.readMany([...objects.keys()].map(objectKey));
+      // Coalesce action records with object reads: at most 256 keys per window.
+      payloads=await store.readMany([...objects.keys()].map(objectKey).concat(actionKeys));
+      checkActions(payloads);
       const checks=await Promise.allSettled([...objects].map(async ([d,size])=>{
        const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===size&&await digest(v)===d,'object integrity failure: '+d);
       }));
@@ -157,7 +174,7 @@ export class NextEngine{
     await verifyRange(initial,false,onVerifiedOutput);
     if(onVerifiedOutput)check(visitedOutputs===p.outputs.length,'fused output count mismatch');
     abort(signal);const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===p.identity&&!live.pending,'stale root');
-    return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,digestIndexBytes:entries.byteLength,readOnlyWarm:readOnlyWarm&&!pin,visitedUnchanged:!!pin,visitedOutputs,published:false};
+    return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,nativeMetadataHashes,digestIndexBytes:entries.byteLength,readOnlyWarm:readOnlyWarm&&!pin,visitedUnchanged:!!pin,visitedOutputs,published:false};
    }finally{if(pin)await store.atomic([pin],t=>t.remove(pin),{writeOnly:[pin]})}
   }
   await verifyRange(initial);
@@ -173,7 +190,7 @@ export class NextEngine{
   // The ready batch's existing reservation covers all retained payloads and copies.
   // Every distinct stored object is still independently hashed before use.
   async function evaluateBatch(batch){
-   const tasks=await Promise.all(batch.map(async i=>({i,n:nodes[i],a:await action(nodes[i],entries,nodes)})));
+   const tasks=await Promise.all(batch.map(async i=>({i,n:nodes[i],a:await action(nodes[i],entries,nodes,hash)})));
    const cache=await lookup(tasks.filter(t=>t.a!==null).map(t=>actionKey(t.a)));
    const required=new Map();
    function need(d,bytes,optional){
@@ -266,7 +283,7 @@ export class NextEngine{
    t.put(headerKey(g),{identity:p.identity,count:nodes.length,...index.header});
    t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
   });
-  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,digestIndexBytes:entries.byteLength,published:true};
+  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,nativeMetadataHashes,digestIndexBytes:entries.byteLength,published:true};
  }
  async visitPublished(budgetBytes,visit,signal,{batchSize=32,expectedGeneration,expectedIdentity}={}){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(batchSize,1,128),'invalid export limits');
