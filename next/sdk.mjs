@@ -1,4 +1,5 @@
 export {NextEngine,digest} from './engine.mjs';
+export {StreamEngine} from './stream-engine.mjs';
 export {planChunks} from './chunks.mjs';
 export {kernelNode} from './operators.mjs';
 export {collectGarbage,inspectMaintenance} from './gc.mjs';

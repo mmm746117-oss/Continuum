@@ -13,7 +13,7 @@ export async function makeIndex(outputs,hash){
  return {pages:pages.reverse(),header:{outputCount:outputs.length,outputPages:pages.length,outputHash:next}};
 }
 export async function* outputIndices(store,g,h,hash){
- check(integer(h.count,1,100000),'invalid header node count');
+ check(integer(h.count,1,1000000),'invalid header node count');
  // Backwards read compatibility only. Old clients must not open newer stores.
  if(Array.isArray(h.outputs)){
   check(integer(h.outputs.length,1,h.count),'invalid legacy outputs');
