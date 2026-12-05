@@ -50,5 +50,24 @@ export class SQLiteStore{
    this.db.exec('COMMIT');return result;
   }catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}
  }
+ // Explicit physical maintenance, not a logical GC operation. SQLite owns
+ // locking, journaling and crash recovery; no manual file replacement.
+ compact(){
+  const db=this.db,mode=db.prepare('PRAGMA journal_mode').get().journal_mode;
+  if(mode!=='wal')throw Error('compaction requires a disk-backed WAL database');
+  const sizes=()=>{
+   const pageSize=db.prepare('PRAGMA page_size').get().page_size;
+   const pages=db.prepare('PRAGMA page_count').get().page_count;
+   const freePages=db.prepare('PRAGMA freelist_count').get().freelist_count;
+   return {pageSize,pages,freePages,allocatedBytes:pages*pageSize,freePageBytes:freePages*pageSize};
+  };
+  const checkpoint=()=>db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+  const start=performance.now(),pre=checkpoint();
+  if(pre.busy!==0)throw Error('compaction blocked by active SQLite reader/writer; retry when idle');
+  const before=sizes();
+  db.exec('VACUUM');
+  const post=checkpoint(),after=sizes();
+  return {before,after,reclaimedPageBytes:before.allocatedBytes-after.allocatedBytes,checkpointComplete:post.busy===0,checkpoint:{busy:post.busy,log:post.log,checkpointed:post.checkpointed},elapsedMs:performance.now()-start};
+ }
  close(){this.db.close()}
 }
