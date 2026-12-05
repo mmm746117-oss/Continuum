@@ -33,7 +33,7 @@ export class PagedGraphEngine extends NextEngine{
    return digest(bytes);
   }
   const seed=await hash(['next-paged-graph-v1',count,outputCount]);
-  let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedPayloadReads=0,visitedOutputs=0;
+  let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedPayloadReads=0,visitedOutputs=0,workerVerifiedObjects=0;
   async function node(i){
    abort(signal);const n=await p.node(i);
    check(n&&int(n.bytes,1,64*1048576),'invalid node '+i);
@@ -104,26 +104,33 @@ export class PagedGraphEngine extends NextEngine{
      objects.set(e.digest,e.bytes);
      if(a){const old=actions.get(a);check(!old||(old.digest===e.digest&&old.bytes===e.bytes),'conflicting action identity');actions.set(a,e)}
     }
-    const rows=await store.readMany([...objects.keys()].map(obj).concat([...actions.keys()].map(act)));
-    for(const [a,e] of actions){const v=rows.get(act(a));check(v?.digest===e.digest&&v.bytes===e.bytes,'action cache integrity failure')}
-    const hashes=await Promise.allSettled([...objects].map(([d,n])=>verified(rows.get(obj(d)),d,n)));
-    const corrupt=hashes.find(x=>x.status==='rejected');if(corrupt)throw corrupt.reason;
-    for(const {i,n} of window)chain=await extend(chain,i,n);
+    const deliver=[],retain=new Set();
     if(visit){
      while(nextOutput!==null&&nextOutput<offset+window.length){
       abort(signal);check(nextOutput>=offset,'invalid fused output order');
-      const e=metadata.get(entry(g,nextOutput));
-      await visit(Object.freeze({...e}),rows.get(obj(e.digest)).slice());
-      visitedOutputs++;const previous=nextOutput;
-      nextOutput=(await indices.next()).value??null;
+      const e=metadata.get(entry(g,nextOutput));deliver.push(e);retain.add(e.digest);
+      const previous=nextOutput;nextOutput=(await indices.next()).value??null;
       check(nextOutput===null||nextOutput>previous,'invalid fused output order');
      }
     }
+    const worker=store.verifyInWorker===true&&typeof store.readVerifiedObjects==='function';
+    const rows=await store.readMany(worker?[...actions.keys()].map(act):[...objects.keys()].map(obj).concat([...actions.keys()].map(act)));
+    for(const [a,e] of actions){const v=rows.get(act(a));check(v?.digest===e.digest&&v.bytes===e.bytes,'action cache integrity failure')}
+    let payloads=rows;
+    if(worker){
+     payloads=await store.readVerifiedObjects(objects,retain);workerVerifiedObjects+=objects.size;
+     for(const d of retain){const v=payloads.get(obj(d));check(v instanceof Uint8Array&&v.length===objects.get(d),'invalid retained payload')}
+    }else{
+     const hashes=await Promise.allSettled([...objects].map(([d,n])=>verified(rows.get(obj(d)),d,n)));
+     const corrupt=hashes.find(x=>x.status==='rejected');if(corrupt)throw corrupt.reason;
+    }
+    for(const {i,n} of window)chain=await extend(chain,i,n);
+    for(const e of deliver){abort(signal);await visit(Object.freeze({...e}),payloads.get(obj(e.digest)).slice());visitedOutputs++}
     abort(signal);verifiedObjects+=window.length;verifiedPayloadReads+=objects.size;verificationBatches++;offset+=window.length;
    }
    return chain;
   }
-  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,nativeMetadataHashes,visitedOutputs,visitedUnchanged:!published&&!!onVerifiedOutput,readOnlyWarm:!published&&readOnly&&!onVerifiedOutput,published,mode:'paged-graph-v1'});
+  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,workerVerifiedObjects,nativeMetadataHashes,visitedOutputs,visitedUnchanged:!published&&!!onVerifiedOutput,readOnlyWarm:!published&&readOnly&&!onVerifiedOutput,published,mode:'paged-graph-v1'});
   if(!claimed.pending){
    // Retain the generation through callbacks, including concurrent GC.
    // No visitor means the original read-only path, without durable writes.
