@@ -18,9 +18,14 @@ permissions:
   contents: read
 jobs:
   scale:
+    strategy:
+      fail-fast: false
+      matrix:
+        concurrency: [1, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
+      NEXT_PAGED_CONCURRENCY: ${{ matrix.concurrency }}
       NEXT_PAGED_NODES: ${{ inputs.nodes || '100000' }}
     steps:
       - uses: actions/checkout@v4
@@ -31,5 +36,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: next-paged-scale-${{ env.NEXT_PAGED_NODES }}
+          name: next-paged-scale-${{ env.NEXT_PAGED_NODES }}-c${{ matrix.concurrency }}
           path: next/results/paged-scale.json
