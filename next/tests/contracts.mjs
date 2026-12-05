@@ -66,6 +66,44 @@ export async function suite(store){
   assert((await e.inspect()).pending.committed===0);assert(await store.read('obj:'+dx)===null);
   const correct={...bad,nodes:[bad.nodes[0],{...bad.nodes[1],load(out){out.set(y)}}]};
   assert((await e.build(correct,options)).published);
+  // Exercise failed commit and lost acknowledgement separately. The adapter
+  // throws inside the real transaction or after it has durably committed.
+  const receipts=[];
+  for(const [i,afterCommit] of [false,true].entries()){
+   const project='storage-fault-'+i,key='project:'+project;
+   const mk=async(id,v)=>{const b=new Uint8Array(8).fill(v);return {kind:'source',id,bytes:b.length,sha256:await digest(b),load(out){out.set(b)}}};
+   const base={nodes:[await mk('a',101+i)],outputs:['a']};
+   const edit={nodes:[await mk('a',111+i),await mk('b',121+i)],outputs:['a','b']};
+   const normal=new NextEngine(store,project),first=await normal.build(base,options);
+   let armed=true;
+   const wrapped={read:k=>store.read(k),readMany:k=>store.readMany(k),async atomic(keys,fn,opts){
+    if(armed&&keys.includes(key)&&keys.some(k=>k.startsWith('entry:'))){
+     armed=false;
+     if(afterCommit){await store.atomic(keys,fn,opts);throw Error('injected lost acknowledgement')}
+     return store.atomic(keys,t=>{fn(t);throw Error('injected storage rollback')},opts);
+    }
+    return store.atomic(keys,fn,opts);
+   }};
+   const faulty=new NextEngine(wrapped,project);
+   await rejects(()=>faulty.build(edit,{...options,concurrency:1}),/injected (lost acknowledgement|storage rollback)/);
+   const s=await normal.inspect();
+   assert(!armed&&s.root.generation===first.generation&&s.pending.committed===(afterCommit?1:0));
+   assert((await output(normal)).every(x=>x===101+i));
+   assert((await store.read('obj:'+edit.nodes[0].sha256)!==null)===afterCommit);
+   const resumed=await normal.build(edit,{...options,concurrency:1});
+   assert(resumed.published&&resumed.initial===(afterCommit?1:0));
+   assert((await output(normal)).join()===Array(8).fill(111+i).concat(Array(8).fill(121+i)).join());
+   let failRead=true,visits=0;
+   const readFault=new NextEngine({read:k=>store.read(k),atomic:(...args)=>store.atomic(...args),readMany(keys){
+    if(failRead&&keys.some(k=>k.startsWith('obj:'))){failRead=false;throw Error('injected storage read failure')}
+    return store.readMany(keys);
+   }},project);
+   await rejects(()=>readFault.build(edit,{...options,onVerifiedOutput(){visits++}}),/injected storage read failure/);
+   assert(!failRead&&visits===0&&!(await store.scanKeys('pin:',null,128)).length);
+   assert((await readFault.build(edit,{...options,onVerifiedOutput(){visits++}})).visitedUnchanged&&visits===2);
+   receipts.push({afterCommit,initial:resumed.initial});
+  }
+  return {storageFaultReceipts:receipts};
  });
  await run('Budget rejection before claiming and concurrency constrained',async()=>{
   const e=new NextEngine(store,'budget');await rejects(()=>e.build(p,{budgetBytes:100,concurrency:4}),/managed reservation/);
