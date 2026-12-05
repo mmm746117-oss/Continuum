@@ -268,12 +268,16 @@ export class NextEngine{
   });
   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,workerVerifiedObjects,overlappedVerificationBatches,lookupBatches,digestIndexBytes:entries.byteLength,published:true};
  }
- async visitPublished(budgetBytes,visit,signal,{batchSize=32}={}){
+ async visitPublished(budgetBytes,visit,signal,{batchSize=32,expectedGeneration,expectedIdentity}={}){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(batchSize,1,128),'invalid export limits');
+  check(expectedGeneration===undefined||typeof expectedGeneration==='string'&&expectedGeneration.length>0,'invalid expected generation');
+  check(expectedIdentity===undefined||typeof expectedIdentity==='string'&&HASH.test(expectedIdentity),'invalid expected identity');
   abort(signal);
   const token='pin:'+crypto.randomUUID(),store=this.store;
   const root=await store.atomic([this.key,GC_KEY,token],t=>{
    requireWritable(t);const s=state(t.get(this.key));check(s.root,'no publication');
+   check(expectedGeneration===undefined||s.root.generation===expectedGeneration,'published generation changed; retry explicit export');
+   check(expectedIdentity===undefined||s.root.identity===expectedIdentity,'published identity changed; retry explicit export');
    check(t.get(token)===null,'pin collision');t.put(token,{generation:s.root.generation,identity:s.root.identity});return s.root;
   });
   try{
