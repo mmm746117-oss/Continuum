@@ -78,3 +78,6 @@ export class AdaptiveExecutor implements Executor {
  stats():{backend:'adaptive-v1';kernelVersion:string;calibration:unknown[];counts:Record<string,number>;closed:boolean};
  close():Promise<void>;
 }
+
+/** Caller stages the sink and commits only after success. */
+export function buildAndWriteGraph(engine:NextEngine,plan:GraphPlan,sink:(bytes:Uint8Array,entry:Entry)=>Awaitable<void>,options?:Omit<BuildOptions,'onVerifiedOutput'>&{batchSize?:number}):Promise<{build:GraphResult;receipt:(WriteReceipt&{fused:false})|(Root&{bytes:number;chunks:number;peakManagedBytes:number;fused:true})}>;
