@@ -18,7 +18,16 @@ try{
  store=await SQLiteStore.open(restart);const recovered=new NextEngine(store,'restart'),s=await recovered.inspect();
  assert.equal(s.root.generation,old.generation);assert.equal(s.pending.committed,2);
  const r=await recovered.build(await sample(true),{budgetBytes:65536});assert.equal(r.initial,2);assert.equal(r.computed,1);
- const output=[];await recovered.visitPublished(65536,(_,b)=>output.push(...b));assert.deepEqual(output,Array(8).fill(5));
+ // Reopen the portable publication under the opt-in native metadata hash.
+ const portable=await recovered.build(await sample(true),{budgetBytes:65536});
+ assert.equal(portable.nativeMetadataHashes,0);store.close();store=null;
+ store=await SQLiteStore.open(restart,{nativeMetadataHash:true});
+ const native=new NextEngine(store,'restart'),fast=await native.build(await sample(true),{budgetBytes:65536});
+ assert.equal(fast.identity,portable.identity);assert.equal(fast.generation,portable.generation);assert(!fast.published&&fast.nativeMetadataHashes>0);
+ store.close();store=null;store=await SQLiteStore.open(restart);
+ const reopened=new NextEngine(store,'restart');
+ assert.equal((await reopened.build(await sample(true),{budgetBytes:65536})).generation,portable.generation);
+ const output=[];await reopened.visitPublished(65536,(_,b)=>output.push(...b));assert.deepEqual(output,Array(8).fill(5));
  rows.push({label:'Native child process abrupt exit and persistent resume',pass:true,exitCode:73,initial:r.initial,computed:r.computed});
 }catch(e){rows.push({label:'Native process recovery',pass:false,error:String(e),stack:e.stack})}
 finally{store?.close();await rm(dir,{recursive:true,force:true})}
