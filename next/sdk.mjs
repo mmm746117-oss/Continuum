@@ -1,0 +1,13 @@
+export {NextEngine,digest} from './engine.mjs';
+export {planChunks} from './chunks.mjs';
+export {kernelNode} from './operators.mjs';
+export {collectGarbage,inspectMaintenance} from './gc.mjs';
+// Stream one verified output at a time. The sink is caller-owned; atomic publication
+// of the internal root does not imply atomicity of the external destination.
+export async function writePublished(engine,sink,{budgetBytes=32*1048576,signal}={}){
+ let bytes=0,chunks=0;
+ const receipt=await engine.visitPublished(budgetBytes,async(entry,buffer)=>{
+  await sink(buffer,entry);bytes+=buffer.byteLength;chunks++;
+ },signal);
+ return {...receipt,bytes,chunks};
+}

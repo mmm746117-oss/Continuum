@@ -1,5 +1,6 @@
 import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
 import {makeIndex,outputIndices,pageKey} from './output-index.mjs';
+import {DigestIndex} from './digest-index.mjs';
 const MAX_NODES=100000, MAX_BYTES=64*1048576,ID=/^[A-Za-z0-9._-]{1,80}$/,HASH=/^[a-f0-9]{64}$/;
 const enc=new TextEncoder();
 export async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
@@ -36,8 +37,8 @@ async function prepare(plan){
  const identity=await hash(['next-plan-v1',nodes.map(n=>n.kind==='source'?[n.id,n.kind,n.bytes,n.sha256]:[n.id,n.kind,n.bytes,n.operator,n.version,n.config,n.deps,n.scratch]),outputs]);
  return {nodes,outputs,identity};
 }
-async function action(n,entries){
- return n.kind==='source'?null:hash(['next-action-v1',n.operator,n.version,n.config,n.bytes,n.deps.map(i=>[entries[i].digest,entries[i].bytes])]);
+async function action(n,entries,nodes){
+ return n.kind==='source'?null:hash(['next-action-v1',n.operator,n.version,n.config,n.bytes,n.deps.map(i=>[entries.get(i),nodes[i].bytes])]);
 }
 function reserve(n,nodes){return 6*(n.bytes+n.deps.reduce((s,i)=>s+nodes[i].bytes,0))+n.scratch+8192}
 function checkedEntry(e,n,a){
@@ -71,13 +72,12 @@ export class NextEngine{
    const next={...s,epoch:s.epoch+1,pending:s.pending??(s.root?.identity===p.identity?null:{identity:p.identity,generation:crypto.randomUUID(),committed:0})};
    t.put(key,next);return next;
   });
-  const entries=[],epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
+  const entries=new DigestIndex(nodes.length),epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
   const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0;
   check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
   // Read metadata in bounded windows, validate each entry in topological order,
   // then hash every distinct payload in a budgeted window. No trusted-cache shortcut.
-  async function verifyRange(count,expected){
-   const verified=[];
+  async function verifyRange(count,compare=false){
    for(let offset=0;offset<count;){
     abort(signal);let end=offset,bytes=0;
     while(end<count&&end-offset<Math.min(128,concurrency*8)){
@@ -88,10 +88,10 @@ export class NextEngine{
     const keys=Array.from({length:end-offset},(_,j)=>entryKey(g,offset+j));
     const metadata=await store.readMany(keys),objects=new Map();
     for(let i=offset;i<end;i++){
-     const n=nodes[i],e=checkedEntry(metadata.get(keys[i-offset]),n,await action(n,verified));
-     if(expected)check(e.digest===expected[i].digest,'frontier changed');
+     const n=nodes[i],e=checkedEntry(metadata.get(keys[i-offset]),n,await action(n,entries,nodes));
+     if(compare)check(e.digest===entries.get(i),'frontier changed');
      if(objects.has(e.digest))check(objects.get(e.digest)===e.bytes,'inconsistent object size');
-     objects.set(e.digest,e.bytes);verified.push(e);
+     objects.set(e.digest,e.bytes);if(!compare)entries.append(e.digest);
     }
     const payloads=await store.readMany([...objects.keys()].map(objectKey));
     const checks=await Promise.allSettled([...objects].map(async ([d,size])=>{
@@ -100,17 +100,16 @@ export class NextEngine{
     const failed=checks.find(r=>r.status==='rejected');if(failed)throw failed.reason;
     verificationBatches++;verifiedObjects+=objects.size;offset=end;
    }
-   return verified;
   }
-  for(const e of await verifyRange(initial))entries.push(e);
+  await verifyRange(initial);
   if(!claimed.pending){
    const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length,'invalid published header');
    let outputCount=0;for await(const i of outputIndices(store,g,header,hash)){check(i===p.outputs[outputCount++],'published output mismatch')}check(outputCount===p.outputs.length,'published output count');
    const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
-   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,published:false};
+   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:entries.byteLength,published:false};
   }
   async function evaluate(i){
-   abort(signal);const n=nodes[i],a=await action(n,entries);
+   abort(signal);const n=nodes[i],a=await action(n,entries,nodes);
    if(n.kind==='source'){
     const old=await store.read(objectKey(n.sha256));
     if(old!==null){check(old instanceof Uint8Array&&old.length===n.bytes&&await digest(old)===n.sha256,'source object corrupt');return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:null,kind:'reuse'}}
@@ -119,7 +118,7 @@ export class NextEngine{
    }
    const cached=await store.read(actionKey(a));
    if(cached!==null){check(cached.bytes===n.bytes&&HASH.test(cached.digest),'invalid action cache');await object(store,cached.digest,n.bytes);return {entry:{id:n.id,bytes:n.bytes,digest:cached.digest,action:a},value:null,kind:'reuse'}}
-   const inputs=[];for(const dep of n.deps){const e=entries[dep];inputs.push(await object(store,e.digest,e.bytes))}
+   const inputs=[];for(const dep of n.deps)inputs.push(await object(store,entries.get(dep),nodes[dep].bytes))
    const out=new Uint8Array(n.bytes);await n.compute(inputs,out,signal);abort(signal);check(out.length===n.bytes,'invalid output length');
    return {entry:{id:n.id,bytes:n.bytes,digest:await digest(out),action:a},value:out,kind:'compute'};
   }
@@ -155,13 +154,13 @@ export class NextEngine{
     }
     t.put(key,{...s,pending:{...s.pending,committed:i+work.length}});
    });
-   for(const w of work){entries.push(w.entry);if(w.kind==='source')staged++;else if(w.kind==='compute')computed++;else reused++}
+   for(const w of work){entries.append(w.entry.digest);if(w.kind==='source')staged++;else if(w.kind==='compute')computed++;else reused++}
    i+=work.length;batches++;
    await onProgress?.({committed:i,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches});
   }
   // Strict publication: independently re-read every committed entry and verify its payload.
   // No silent fast-trust path. Full verification remains linear in bytes.
-  await verifyRange(nodes.length,entries);
+  await verifyRange(nodes.length,true);
   // Write output pages before the root flip. A crash leaves unreachable pages or
   // a resumable pending generation; the same plan deterministically rewrites them.
   const index=await makeIndex(p.outputs,hash);
@@ -178,7 +177,7 @@ export class NextEngine{
    t.put(headerKey(g),{identity:p.identity,count:nodes.length,...index.header});
    t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
   });
-  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,published:true};
+  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:entries.byteLength,published:true};
  }
  async visitPublished(budgetBytes,visit,signal){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER),'invalid budget');

@@ -1,0 +1,25 @@
+{
+  "name": "continuum-next-experimental",
+  "version": "0.2.0-alpha.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "exports": {
+    ".": "./sdk.mjs",
+    "./native": "./native-sdk.mjs",
+    "./browser": "./browser-sdk.mjs"
+  },
+  "bin": {
+    "continuum-next": "./cli.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node tests/native.mjs"
+  }
+}

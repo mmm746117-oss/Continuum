@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+import {parseArgs} from 'node:util';
+import {SQLiteStore,NextEngine,planChunks,nativePool,openFileSource,exportFile,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
+const help=`Continuum Next (private experimental SDK)
+  continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4]
+  continuum-next inspect --db cache.sqlite --project example
+  continuum-next export --db cache.sqlite --project example --output output.bin [--budget-mib 32]
+  continuum-next discard --db cache.sqlite --project example --identity <pending-identity>
+  continuum-next gc --db cache.sqlite [--page-size 128 --max-pages 100]
+Outputs never overwrite existing files. Use a stable input file and the same settings to resume.
+GC is explicitly resumable; it trims historical cache, not current published roots.
+`;
+const spec={db:{type:'string'},project:{type:'string'},input:{type:'string'},output:{type:'string'},op:{type:'string'},mask:{type:'string'},'chunk-kib':{type:'string'},'budget-mib':{type:'string'},workers:{type:'string'},identity:{type:'string'},'page-size':{type:'string'},'max-pages':{type:'string'}};
+const allowed={transform:['db','project','input','output','op','mask','chunk-kib','budget-mib','workers'],inspect:['db','project'],export:['db','project','output','budget-mib'],discard:['db','project','identity'],gc:['db','page-size','max-pages']};
+const emit=o=>console.log(JSON.stringify(o,null,2));
+function number(v,def,min,max,label){
+ if(v===undefined)return def;
+ if(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<min||Number(v)>max)throw Error('invalid '+label);
+ return Number(v);
+}
+async function main(){
+ const [command,...args]=process.argv.slice(2);
+ if(!command||command==='--help'||command==='help'){console.log(help);return}
+ if(!Object.hasOwn(allowed,command))throw Error('unknown command: '+command);
+ const {values:v}=parseArgs({args,options:spec,strict:true,allowPositionals:false});
+ if(Object.keys(v).some(k=>!allowed[command].includes(k)))throw Error('option not valid for '+command);
+ for(const key of ['db',...(command==='gc'?[]:['project']),...(command==='transform'?['input','output']:command==='export'?['output']:command==='discard'?['identity']:[])])if(!v[key])throw Error('missing --'+key);
+ const budgetBytes=number(v['budget-mib'],32,1,4096,'budget')*1048576;
+ const controller=new AbortController(),cancel=()=>controller.abort();
+ process.on('SIGINT',cancel);let store,pool,source;
+ try{
+  store=await SQLiteStore.open(v.db);
+  if(command==='gc'){emit(await collectGarbage(store,{pageSize:number(v['page-size'],128,1,512,'page size'),maxPages:number(v['max-pages'],100,1,1000000,'page count'),signal:controller.signal}));return}
+  const engine=new NextEngine(store,v.project);
+  if(command==='inspect'){emit({project:await engine.inspect(),maintenance:await inspectMaintenance(store)});return}
+  if(command==='discard'){if(!/^[a-f0-9]{64}$/.test(v.identity))throw Error('invalid pending identity');emit({discarded:await engine.discardPending(v.identity)});return}
+  if(command==='export'){emit(await exportFile(engine,v.output,{budgetBytes,signal:controller.signal}));return}
+  const op=v.op??'xor',workers=number(v.workers,4,0,16,'worker count');
+  if(!['xor','copy','invert','parity'].includes(op)||v.mask!==undefined&&op!=='xor')throw Error('invalid operation/mask');
+  const params=op==='xor'?{mask:number(v.mask,165,0,255,'mask')}:{};
+  const chunkBytes=number(v['chunk-kib'],256,1,4096,'chunk size')*1024;
+  source=await openFileSource(v.input);
+  if(workers)pool=nativePool(workers);
+  const plan=await planChunks(source,{name:op,params,chunkBytes,budgetBytes,pool,signal:controller.signal});
+  await source.assertStable();
+  const result=await engine.build(plan,{budgetBytes,concurrency:workers||4,signal:controller.signal});
+  await source.assertStable();
+  const receipt=await exportFile(engine,v.output,{budgetBytes,signal:controller.signal});
+  emit({build:result,receipt,pool:pool?.stats()??null});
+ }finally{process.off('SIGINT',cancel);try{await pool?.close()}finally{try{await source?.close()}finally{store?.close()}}}
+}
+try{await main()}catch(e){console.error(String(e));process.exitCode=1}
