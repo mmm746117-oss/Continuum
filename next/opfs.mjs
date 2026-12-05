@@ -3,6 +3,7 @@ import {decision,transactionKeys} from './store.mjs';
 const check=(v,m)=>{if(!v)throw Error(m)};
 const marker='continuum-opfs-extent-v1';
 const isExtent=v=>v?.format===marker;
+export function opfsCapabilities(){return {webLocks:typeof globalThis.navigator?.locks?.request==='function',directory:typeof globalThis.navigator?.storage?.getDirectory==='function',worker:typeof globalThis.Worker==='function',secureContext:globalThis.isSecureContext===true}}
 class Channel{
  constructor(){
   this.worker=new Worker(new URL('./opfs-worker.mjs',import.meta.url),{type:'module'});this.id=0;this.pending=null;this.failed=null;
@@ -30,7 +31,7 @@ class Channel{
 export class OpfsStore{
  static async open(name){
   check(typeof name==='string'&&/^[A-Za-z0-9._-]{1,64}$/.test(name),'invalid OPFS store name');
-  check(typeof navigator?.locks?.request==='function'&&typeof navigator?.storage?.getDirectory==='function'&&typeof Worker==='function','OPFS or Web Locks unavailable');
+  const caps=opfsCapabilities();check(Object.values(caps).every(Boolean),'OPFS or Web Locks unavailable: '+JSON.stringify(caps));
   let release,ready,failed;
   const held=new Promise(resolve=>{release=resolve}),acquired=new Promise((resolve,reject)=>{ready=resolve;failed=reject});
   const lifetime=navigator.locks.request('continuum-next-opfs-v1:'+name,{mode:'exclusive',ifAvailable:true},async lock=>{

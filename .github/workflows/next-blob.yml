@@ -1,0 +1,33 @@
+name: Continuum Next Blob IndexedDB qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/idb-blob.mjs'
+      - 'next/tests/blob*'
+      - '.github/workflows/next-blob.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_BROWSER"
+      - run: python next/tests/blob-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-blob-${{ matrix.browser }}
+          path: next/results/blob-${{ matrix.browser }}.json

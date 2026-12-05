@@ -13,5 +13,9 @@ try:
   page.wait_for_function('window.result?.done===true',timeout=420000)
   r=page.evaluate('window.result');out=root/'next/results'/f'opfs-{engine}.json';out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(r,indent=2))
   print(json.dumps(r,indent=2));assert r['pass'],r
+  if r.get('status')=='unsupported-opfs':
+   assert engine=='webkit', 'required OPFS capability missing on '+engine
+   print('OPFS UNSUPPORTED; IndexedDB compatibility contracts passed; no OPFS qualification or benchmark')
+  else:assert r.get('benchmark',{}).get('pass'),r
   browser.close()
 finally:server.shutdown()

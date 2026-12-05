@@ -1,0 +1,37 @@
+{
+  "run": 47472764282,
+  "commit": "e9c39b7a7d2ec8d4702783a7d6402582823caab4",
+  "bytes": 33554432,
+  "trials": 5,
+  "firefox": {
+    "pass": true,
+    "idb": {
+      "coldMs": 1941,
+      "warmMedianMs": 405,
+      "exportMedianMs": 205
+    },
+    "opfs": {
+      "coldMs": 842,
+      "warmMedianMs": 181,
+      "exportMedianMs": 92
+    }
+  },
+  "chromium": {
+    "pass": true,
+    "idb": {
+      "coldMs": 2479.3,
+      "warmMedianMs": 848.9,
+      "exportMedianMs": 425.6
+    },
+    "opfs": {
+      "coldMs": 2855.2,
+      "warmMedianMs": 882.3,
+      "exportMedianMs": 438.7
+    }
+  },
+  "webkit": {
+    "pass": false,
+    "reason": "OPFS or Web Locks unavailable; no OPFS benchmark"
+  },
+  "scope": "Same-browser 32MiB pre-scanned graph, full strict verification, paired warm/export timings, cold single sample. Distinct storage semantics and exclusive OPFS owner. No physical iPad evidence."
+}

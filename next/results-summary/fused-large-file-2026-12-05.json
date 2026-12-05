@@ -1,0 +1,22 @@
+{
+  "run": 47472671961,
+  "commit": "f192f6600ddf4326a7df1c63feeb620a4ff05e88",
+  "pass": true,
+  "bytes": 536870912,
+  "checkpoint": 258,
+  "exitCode": 73,
+  "coldMs": 17205.163543,
+  "resumeEditMs": 13585.289347,
+  "unchangedMs": 5902.648185,
+  "unchanged": {
+    "scanMs": 712.316094,
+    "buildMs": 3743.9845,
+    "reused": 2048,
+    "computed": 0,
+    "fused": true,
+    "additionalPayloadReads": 0
+  },
+  "peakManagedBytes": 31539200,
+  "sha256": "8e83f9e2a0c6cf3c10f183c7c2e3236dcc5c1c13c93b66eacce6f43f18b5fecd",
+  "scope": "Actual native file, abrupt process.exit checkpoint, independent output digest; different CI runner from previous 512MiB result, not paired performance comparison."
+}
