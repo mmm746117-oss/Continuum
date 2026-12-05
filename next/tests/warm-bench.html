@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore} from '../idb.mjs';import {compareWarm} from './warm-bench.mjs';
+let store;try{store=await BrowserStore.open('warm-bench-'+crypto.randomUUID());window.result=await compareWarm(store)}catch(e){window.result={pass:false,error:String(e),stack:e.stack}}finally{store?.close()}
+</script>

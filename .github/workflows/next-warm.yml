@@ -1,0 +1,37 @@
+name: Continuum Next strict unchanged benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/claim.mjs'
+      - 'next/tests/warm-bench*'
+      - '.github/workflows/next-warm.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          mkdir -p "$RUNNER_TEMP/warm-baseline" next/tests/warm-baseline
+          git archive 26ffde1b8a80708e003c0c1d0fbcae73050bb348 next | tar -x -C "$RUNNER_TEMP/warm-baseline"
+          cp "$RUNNER_TEMP"/warm-baseline/next/*.mjs next/tests/warm-baseline/
+      - run: node next/tests/warm-bench-native.mjs
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - run: python next/tests/warm-bench.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-strict-warm-evidence
+          path: next/results/warm-bench-*.json
