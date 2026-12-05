@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore} from '../idb.mjs';import {sourceSuite} from './source-contracts.mjs';
+let s;try{s=await BrowserStore.open('source-'+crypto.randomUUID());window.results=await sourceSuite(s)}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{s?.close()}
+</script>

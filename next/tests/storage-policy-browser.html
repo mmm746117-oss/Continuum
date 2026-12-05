@@ -21,12 +21,14 @@ try{
    const warm=await new NextEngine(store,'fixture').build(p);check(!warm.published&&warm.generation===cold.generation);
    check(restored.backend==='idb');
   }finally{store.close()}
+  if(new URLSearchParams(location.search).get('blob')==='1'){
   const other=await openBrowserStore(browserStoreLocator(name,'blob'));
-  try{check((await new NextEngine(other,'fixture').inspect()).root===null,'namespace mixed')}finally{other.close()}
+  try{check((await new NextEngine(other,'fixture').inspect()).root===null,'namespace mixed')}finally{other.close()}}
  });
  await run('Actual calibration compares supported backends and cleans temporary stores',async()=>{
-  const report=await calibrateBrowserStorage({chunkBytes:256*1024,chunks:16,trials:3});
-  check(report.cleanupFailures.length===0,JSON.stringify(report.cleanupFailures));check(report.rows.length===3);
+  const candidates=new URLSearchParams(location.search).get('blob')==='1'?['idb','blob','opfs']:['idb','opfs'];
+  const report=await calibrateBrowserStorage({candidates,chunkBytes:256*1024,chunks:16,trials:3});
+  check(report.cleanupFailures.length===0,JSON.stringify(report.cleanupFailures));check(report.rows.length===candidates.length);
   check(report.rows.find(r=>r.backend==='idb').status==='qualified');
   const selected=report.rows.find(r=>r.backend===report.recommendation.backend);check(selected.status==='qualified'&&selected.samples.length===3);
   if(typeof indexedDB.databases==='function'){const names=await indexedDB.databases();check(!names.some(x=>x.name?.includes('cal-v1-')),'temporary database leaked')}

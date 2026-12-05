@@ -67,7 +67,7 @@ function fixture(count,size){
  * Measure actual strict warm build and verified traversal in rotated trials.
  * Does not migrate or automatically choose an existing store.
  */
-export async function calibrateBrowserStorage({candidates=['idb','blob','opfs'],chunkBytes=256*1024,chunks=32,budgetBytes=32*1048576,trials=5,margin=0.15,exportWeight=1,signal}={}){
+export async function calibrateBrowserStorage({candidates=['idb','opfs'],chunkBytes=256*1024,chunks=32,budgetBytes=32*1048576,trials=5,margin=0.15,exportWeight=1,signal}={}){
  check(Array.isArray(candidates)&&candidates.includes('idb')&&new Set(candidates).size===candidates.length&&candidates.every(x=>Object.hasOwn(classes,x)),'invalid candidates');
  check(integer(chunkBytes,1024,4*1048576)&&integer(chunks,2,128)&&chunks*chunkBytes<=32*1048576&&integer(trials,3,9)&&trials%2===1&&integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&12*chunkBytes+8192<=budgetBytes,'invalid calibration workload or budget');
  // Validate policy before allocating temporary stores.
