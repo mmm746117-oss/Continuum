@@ -5,13 +5,20 @@ on:
     branches: [continuum-next]
     paths:
       - 'next/source-scan.mjs'
+      - 'next/sqlite.mjs'
+      - 'next/stream-engine.mjs'
+      - 'next/file-export.mjs'
       - 'next/bench/native-scan.mjs'
       - '.github/workflows/next-native-scan.yml'
 permissions:
   contents: read
 jobs:
   compare:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -22,5 +29,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: next-native-scan-evidence
+          name: next-native-scan-evidence-${{ matrix.os }}
           path: next/results/native-scan.json
