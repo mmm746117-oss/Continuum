@@ -1,5 +1,5 @@
 """Five rotated six-arm terrain trials per scenario; distinct recovery guarantees."""
-import base64, hashlib, json, random, statistics, struct, tempfile, threading, time, urllib.request
+import base64, hashlib, json, os, random, statistics, struct, tempfile, threading, time, urllib.request
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
@@ -16,9 +16,12 @@ server=ThreadingHTTPServer(('127.0.0.1',0),partial(Isolated,directory=str(ROOT/'
 threading.Thread(target=server.serve_forever,daemon=True).start()
 next_url='http://127.0.0.1:4174/next-protocol.html'
 durably_url='http://127.0.0.1:4174/durably-protocol.html'
-out=ROOT/'next/results/durably-terrain.json'
+storage_only=os.environ.get('NEXT_TERRAIN_STORAGE')=='1'
+backend_arms={'next-fused-raw':'raw','next-fused-opfs':'opfs','next-fused-opfs-worker':'opfs-worker'}
+out=ROOT/'next/results'/('durably-storage.json' if storage_only else 'durably-terrain.json')
 out.parent.mkdir(parents=True,exist_ok=True)
 data={'scope':'Next IndexedDB standard adapter vs immutable-fixture optimized adapter vs fused graph traversal adapter vs indexed graph adapter vs fused indexed adapter vs actual Durably 0.17.0 SQLocal OPFS; same terrain bytes and 8 MiB managed budget, one compute task at a time, graceful persistent-context close at equal number of acknowledged output computations (Next after commit, Durably before next commit); distinct lease, verification, reservation and commit semantics; not formal M0 qualification','trials':[],'seed':20261205,'repetitions':5}
+if storage_only:data['scope']='Matched cold and unchanged terrain trials: fused resident graph on typed/raw IDB, OPFS main/worker SHA256, actual Durably; same 8 MiB managed budget, distinct semantics and independent byte oracle. No recovery measurements in this experiment.'
 def save():out.write_text(json.dumps(data,indent=2)+'\n')
 def expect(v,g):
     ref=oracle['generations'][g]
@@ -34,6 +37,7 @@ def launch(p,profile,kind,fault=False,at=3):
         if kind in ('next-opt','next-fused','next-paged','next-paged-fused'):url+='?optimized=1'
         if kind in ('next-fused','next-paged-fused'):url+='&fused=1'
         if kind in ('next-paged','next-paged-fused'):url+='&paged=1'
+        if kind in backend_arms:url+='?optimized=1&fused=1&backend='+backend_arms[kind]
         if fault:url+=f'{"&" if "?" in url else "?"}fault={"after-commit" if kind.startswith("next") else "before"}&at={at}'
         page.goto(url)
         page.wait_for_function('window.terrainReady || window.terrainResult',timeout=60000)
@@ -73,11 +77,13 @@ def record(page,kind,g,result,t,op,done,trial,scenario,previous=0):
     assert computed==expected,(kind,scenario,computed,expected)
     assert n['peakManagedBytes']<=8388608,n
     if kind.startswith('next'):
-        assert result['optimized']==(kind in ('next-opt','next-fused','next-paged','next-paged-fused')),result
-        assert result['fused']==(kind in ('next-fused','next-paged-fused')),result
+        assert result['optimized']==(kind in ('next-opt','next-fused','next-paged','next-paged-fused') or kind in backend_arms),result
+        assert result['fused']==(kind in ('next-fused','next-paged-fused') or kind in backend_arms),result
+        assert result['backend']==backend_arms.get(kind,'idb'),result
+        if kind=='next-fused-opfs-worker':assert result['build']['workerVerifiedObjects']>0,result
         assert result['paged']==(kind in ('next-paged','next-paged-fused')),result
-        assert result['planReused']==(kind in ('next-opt','next-fused','next-paged','next-paged-fused') and scenario=='warm-repeat'),result
-        assert bool(result['build'].get('visitedUnchanged',False))==(kind in ('next-fused','next-paged-fused') and scenario=='warm-repeat'),result
+        assert result['planReused']==((kind in ('next-opt','next-fused','next-paged','next-paged-fused') or kind in backend_arms) and scenario=='warm-repeat'),result
+        assert bool(result['build'].get('visitedUnchanged',False))==((kind in ('next-fused','next-paged-fused') or kind in backend_arms) and scenario=='warm-repeat'),result
     verify(page,kind,g);verified=time.perf_counter()
     sha=stream(page,kind,g);exported=time.perf_counter()
     row={'kind':kind,'trial':trial,'scenario':scenario,'generation':g,'computed':computed,'peakManagedBytes':n['peakManagedBytes'],'launchToPublishedMs':(done-t)*1000,'launchToVerifiedMs':(verified-t)*1000,'operationWallMs':(done-op)*1000,'externalTileOracleMs':(verified-done)*1000,'externalStreamExportMs':(exported-verified)*1000,'streamSha256':sha,'result':result}
@@ -114,23 +120,24 @@ try:
             with urllib.request.urlopen(durably_url,timeout=1), urllib.request.urlopen(next_url,timeout=1):break
         except OSError:time.sleep(1)
     else:raise RuntimeError('Vite did not start')
-    order=['next','next-opt','next-fused','next-paged','next-paged-fused','durably']
+    order=['next-fused',*backend_arms,'durably'] if storage_only else ['next','next-opt','next-fused','next-paged','next-paged-fused','durably']
+    phases=['uninterrupted','warm-repeat'] if storage_only else ['uninterrupted','resume-base','resume-edit','warm-repeat']
     random.Random(data['seed']).shuffle(order)
     with sync_playwright() as p:
         for trial in range(data['repetitions']):
             for kind in order[trial%len(order):]+order[:trial%len(order)]:
                 scenario(p,kind,trial,False)
-                scenario(p,kind,trial,True)
+                if not storage_only:scenario(p,kind,trial,True)
     data['summary']={}
     for kind in order:
-        for phase in ['uninterrupted','resume-base','resume-edit','warm-repeat']:
+        for phase in phases:
             rows=[r for r in data['trials'] if r['kind']==kind and r['scenario']==phase]
             assert len(rows)==5
             data['summary'][f'{kind}:{phase}']={'n':len(rows),**{f'median_{key}':statistics.median(r[key] for r in rows) for key in ['launchToPublishedMs','launchToVerifiedMs','operationWallMs','externalTileOracleMs','externalStreamExportMs']}}
-    assert len(data['trials'])==120
+    assert len(data['trials'])==len(order)*len(phases)*data['repetitions']
     data['nextPhaseSummary']={}
-    for kind in ['next','next-opt','next-fused','next-paged','next-paged-fused']:
-        for phase in ['uninterrupted','resume-base','resume-edit','warm-repeat']:
+    for kind in [k for k in order if k.startswith('next')]:
+        for phase in phases:
             rows=[r['result'] for r in data['trials'] if r['kind']==kind and r['scenario']==phase]
             data['nextPhaseSummary'][f'{kind}:{phase}']={k:statistics.median(r[k] for r in rows) for k in ['planMs','buildMs','verifyMs']}
     data['pass']=True;save();print('SUMMARY',json.dumps(data['summary']),flush=True);print('NEXT PHASES',json.dumps(data['nextPhaseSummary']),flush=True)
