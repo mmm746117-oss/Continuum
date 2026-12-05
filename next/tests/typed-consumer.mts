@@ -1,4 +1,4 @@
-import {NextEngine,digest,planChunks,buildFile,createImmutableSource,kernelNode,collectGarbage,AdaptiveExecutor,WasmExecutor,planAssetPack,PagedGraphEngine,StreamEngine,writePublished,type GraphPlan,type PagedProvider,type Store,type Executor,type Entry,type StreamResult} from 'continuum-next-experimental';
+import {NextEngine,digest,planChunks,buildFile,createImmutableSource,kernelNode,collectGarbage,AdaptiveExecutor,WasmExecutor,planAssetPack,PagedGraphEngine,StreamEngine,writePublished,buildAndWriteGraph,type GraphPlan,type PagedProvider,type Store,type Executor,type Entry,type StreamResult} from 'continuum-next-experimental';
 import {SQLiteStore,nativePool,openFileSource,exportFile,buildAndExportStream,RemoteExecutor,startRemoteWorker} from 'continuum-next-experimental/native';
 import {BrowserStore,BlobBrowserStore,OpfsStore,browserPool,GpuExecutor,opfsCapabilities,browserStoreLocator,openBrowserStore,recommendStorage,calibrateBrowserStorage} from 'continuum-next-experimental/browser';
 async function core(store:Store){
@@ -11,6 +11,10 @@ async function core(store:Store){
  const stream:StreamResult=await new StreamEngine(store,'stream').buildStream(source,{name:'copy'});
  await buildFile(store,'auto',source,{mode:'auto'});
  await writePublished(engine,async (bytes,e)=>{void bytes;void e.digest});
+ const delivery=await buildAndWriteGraph(engine,graph,(bytes,e)=>{void bytes;void e.id});
+ if(!delivery.receipt.fused){const n:number=delivery.receipt.readBatches;void n}
+ // @ts-expect-error: the helper owns the visitor
+ await buildAndWriteGraph(engine,graph,()=>{},{onVerifiedOutput:()=>{}});
  await collectGarbage(store,{pageSize:8,onProgress:s=>{void s.pages}});
  await planAssetPack([{path:'test.bin',blob:source}]);
  const node=kernelNode({id:'b',name:'copy',deps:['a'],bytes:1});
