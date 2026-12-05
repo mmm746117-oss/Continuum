@@ -3,12 +3,12 @@ import hashlib,json,os,pathlib,shutil,subprocess,tempfile,time,zipfile
 
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 TARBALL=pathlib.Path(os.environ['CONTINUUM_CANDIDATE_TARBALL']).resolve(strict=True)
-EXPECTED='3d30b3521ab0862891925fb7e4529f0f72fd989799c2d9ccf069424a4fb801b6'
+EXPECTED=os.environ.get('NEXT_CANDIDATE_SHA256','3d30b3521ab0862891925fb7e4529f0f72fd989799c2d9ccf069424a4fb801b6')
 assert hashlib.sha256(TARBALL.read_bytes()).hexdigest()==EXPECTED
 SCALE=os.environ.get('CONTINUUM_ASSET_SCALE')=='1'
 REPORT=ROOT/'next/results'/('scaled-asset-bundle.json' if SCALE else 'real-asset-bundle.json')
 REPORT.parent.mkdir(parents=True,exist_ok=True)
-report={'pass':False,'candidateSha256':EXPECTED,'candidateCommit':'d29ec919e932cb02e3bb90a12a6a1b89a7b207ad','sourceCommit':os.environ.get('GITHUB_SHA'),'workload':'actual npm run build dist directory; staged one-file edit and rename','phases':[]}
+report={'pass':False,'candidateSha256':EXPECTED,'candidateCommit':os.environ.get('NEXT_CANDIDATE_COMMIT','d29ec919e932cb02e3bb90a12a6a1b89a7b207ad'),'sourceCommit':os.environ.get('GITHUB_SHA'),'workload':'actual npm run build dist directory; staged one-file edit and rename','phases':[]}
 def run(args,cwd,status=0):
     t=time.perf_counter()
     r=subprocess.run([str(a) for a in args],cwd=cwd,capture_output=True,text=True,timeout=180)
