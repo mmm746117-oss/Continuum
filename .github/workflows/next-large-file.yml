@@ -5,6 +5,8 @@ on:
     branches: [continuum-next]
     paths:
       - 'next/bench/large-file*'
+      - 'next/stream-engine.mjs'
+      - 'next/file-export.mjs'
       - '.github/workflows/next-large-file.yml'
 permissions:
   contents: read
