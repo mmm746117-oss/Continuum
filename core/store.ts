@@ -56,3 +56,47 @@ export async function payload(db:IDBDatabase,entry:Entry):Promise<Payload>{
  if(!p||!(p.bytes instanceof Uint8Array)||p.bytes.byteLength!==entry.bytes||p.digest!==entry.digest)throw Error('missing or inconsistent payload: '+entry.id);
  return p;
 }
+
+const PIN_PREFIX='pin:';
+const PIN_RANGE=()=>IDBKeyRange.bound(PIN_PREFIX,'pin;',false,true);
+const MAX_PINS=32;
+interface Pin {manifest:Manifest;createdAt:string}
+async function strict<T>(db:IDBDatabase,fn:(t:IDBTransaction)=>Promise<T>):Promise<T>{
+ const t=db.transaction(['meta','payloads'],'readwrite',{durability:'strict'}),d=finished(t);
+ try{if(t.durability!=='strict')throw Error('strict IndexedDB durability unavailable');const value=await fn(t);await d;return value}
+ catch(e){try{t.abort()}catch{}await d.catch(()=>{});throw e}
+}
+export async function pinRoot(db:IDBDatabase):Promise<{token:string;manifest:Manifest}>{
+ return strict(db,async t=>{
+  const m=t.objectStore('meta'),s=check(await request(m.get('state'))??empty());
+  if(!s.root)throw Error('no published artifact');
+  if(await request(m.count(PIN_RANGE()))>=MAX_PINS)throw Error('reader pin limit reached; stale pins require investigation');
+  const token=PIN_PREFIX+crypto.randomUUID();
+  m.add({manifest:s.root,createdAt:new Date().toISOString()} satisfies Pin,token);
+  return {token,manifest:s.root};
+ });
+}
+export async function releasePin(db:IDBDatabase,token:string):Promise<void>{
+ await strict(db,async t=>{t.objectStore('meta').delete(token)});
+}
+export interface CleanupResult {scanned:number;deleted:number;protectedPins:number;nextAfter:string|null}
+function protect(entries:Entry[],keys:Set<string>){
+ if(!Array.isArray(entries)||entries.length>1024)throw Error('invalid protected manifest');
+ for(const e of entries){if(!e||typeof e.key!=='string'||!e.key.length)throw Error('invalid protected key');keys.add(e.key)}
+}
+/** Bounded key-only sweep. Root, frontier and reader pins are observed inside the deletion transaction. */
+export async function cleanup(db:IDBDatabase,after:string|null=null,maxKeys=128):Promise<CleanupResult>{
+ if(after!==null&&(typeof after!=='string'||after.length>160)||!Number.isSafeInteger(maxKeys)||maxKeys<1||maxKeys>512)throw Error('invalid cleanup cursor or page size');
+ return strict(db,async t=>{
+  const m=t.objectStore('meta'),p=t.objectStore('payloads');
+  const s=check(await request(m.get('state'))??empty()),pins:Pin[]=await request(m.getAll(PIN_RANGE(),MAX_PINS+1));
+  if(pins.length>MAX_PINS)throw Error('invalid reader pin count');
+  const keys=new Set<string>();
+  if(s.root)protect(s.root.entries,keys);if(s.pending)protect(s.pending.entries,keys);
+  for(const pin of pins){if(!pin?.manifest)throw Error('invalid reader pin');protect(pin.manifest.entries,keys)}
+  const page=await request(p.getAllKeys(after===null?null:IDBKeyRange.lowerBound(after,true),maxKeys));
+  let deleted=0;
+  for(const key of page){if(typeof key!=='string')throw Error('invalid payload key');if(!keys.has(key)){p.delete(key);deleted++}}
+  return {scanned:page.length,deleted,protectedPins:pins.length,nextAfter:page.length===maxKeys?page[page.length-1] as string:null};
+ });
+}

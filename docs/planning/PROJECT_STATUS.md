@@ -137,3 +137,6 @@ Reopened original roadmap and benchmark definitions, checked full uploaded WK re
 
 ## Experimental Core E1
 Owner accepted the revised experimental direction. Added separate `core/` TypeScript DAG builder, transactional IndexedDB store, dependency fingerprints, checked source/payload identity, old-root publication, cancellation, pinned output visitor, declarations, documentation and 11 browser tests. Original M0 reference/qualification unchanged; CI pending. See `EXPERIMENTAL_ROADMAP.md`. No 512 MiB or public readiness claim.
+
+## Experimental E2 first slice
+E1 CI 47437152936 and original regression 47437152828 passed. Added chunked immutable Blob scan/transform, incremental SHA-256 export via writable sink, bounded paged storage cleanup with durable reader pins, and real worker termination regression plus 32 MiB+17-byte file test, edit/reuse and cleanup/error/hash tests. No changes to deployed M0 lab. CI pending. No physical test requested. Original formal M0 HOLD unchanged; 512 MiB, total memory, real app integration, external adoption not established.

@@ -1,8 +1,12 @@
 import {prepare,sha256,type Prepared} from './plan.js';
-import {open,inspect,claim,append,publish,confirmRoot,discard,payload,type State} from './store.js';
+import {open,inspect,claim,append,publish,confirmRoot,discard,payload,pinRoot,releasePin,cleanup,type CleanupResult,type State} from './store.js';
 import type {Plan,BuildOptions,BuildResult,Manifest,Entry,Progress,Node} from './types.js';
 export type {SourceNode,ComputeNode,Node,Plan,BuildOptions,BuildResult,Manifest,Entry,Progress} from './types.js';
 export {sha256} from './plan.js';
+export {StreamSHA256} from './stream-hash.js';
+export {planBlobTransform,exportPublished} from './blob.js';
+export type {BlobTransform,BlobPlanOptions} from './blob.js';
+export type {CleanupResult} from './store.js';
 
 class Budget {
  peak=0;private live=0;
@@ -20,8 +24,12 @@ function checkSource(n:Node,e:Entry){if(n.kind==='source'&&n.sha256!==e.digest)t
 export class Continuum {
  constructor(readonly namespace:string){}
  async inspect():Promise<State>{const db=await open(this.namespace);try{return await inspect(db)}finally{db.close()}}
- /** Explicitly abandon an unfinished plan; immutable records remain until future GC. */
+ /** Explicitly abandon an unfinished plan; immutable records remain until cleanup. */
  async discardPending(identity:string):Promise<boolean>{const db=await open(this.namespace);try{return await discard(db,identity)}finally{db.close()}}
+ /** Sweep a bounded page of unreachable payloads. Repeat with nextAfter until null. */
+ async cleanup(after:string|null=null,maxKeys=128):Promise<CleanupResult>{
+  const db=await open(this.namespace);try{return await cleanup(db,after,maxKeys)}finally{db.close()}
+ }
  async build(plan:Plan,options:BuildOptions):Promise<BuildResult>{
   const budget=new Budget(options.budgetBytes),p=await prepare(plan),signal=options.signal;
   cancelled(signal);
@@ -82,14 +90,15 @@ export class Continuum {
  /** Pin a manifest once, then visit output chunks serially. Callback must not retain buffers. */
  async visitPublished(budgetBytes:number,visit:(entry:Readonly<Entry>,bytes:Uint8Array)=>void|Promise<void>,signal?:AbortSignal):Promise<Manifest>{
   const budget=new Budget(budgetBytes),db=await open(this.namespace);
+  let token:string|undefined;
   try{
-   const root=(await inspect(db)).root;if(!root)throw Error('no published artifact');
+   cancelled(signal);const pin=await pinRoot(db);token=pin.token;const root=pin.manifest;
    const map=new Map(root.entries.map(e=>[e.id,e]));
    for(const id of root.outputs){
     cancelled(signal);const e=map.get(id);if(!e)throw Error('missing manifest output');
     await budget.with(3*e.bytes+4096,async()=>{const b=await checked(db,e);cancelled(signal);await visit(Object.freeze({...e}),b)});
    }
    return structuredClone(root);
-  }finally{db.close()}
+  }finally{try{if(token)await releasePin(db,token)}finally{db.close()}}
  }
 }
