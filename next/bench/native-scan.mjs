@@ -1,0 +1,41 @@
+import {SQLiteStore,StreamEngine,openFileSource,buildAndExportStream} from '../native-sdk.mjs';
+import {mkdtemp,rm,mkdir,writeFile,open,unlink} from 'node:fs/promises';import {createHash} from 'node:crypto';import {createReadStream} from 'node:fs';
+import {tmpdir} from 'node:os';import {join} from 'node:path';import assert from 'node:assert/strict';
+const dir=await mkdtemp(join(tmpdir(),'continuum-scan-')),size=128*1048576,chunkBytes=256*1024;
+const opts={chunkBytes,budgetBytes:32*1048576,concurrency:4};
+let store,source,report={pass:false,bytes:size,trials:5,rows:[],scope:'same native disk SQLite publication and actual stable file; scanConcurrency 1, 4, 8; all arms full source scan, strict verification and fused atomic export; real fsync/link; independent SHA256 oracle outside timings'};
+try{
+ const src=join(dir,'input.bin'),handle=await open(src,'wx'),oracle=createHash('sha256');
+ try{
+  for(let i=0;i<size/chunkBytes;i++){
+   const input=new Uint8Array(chunkBytes);let x=(i+1)*1234567;
+   for(let j=0;j<input.length;j++){x^=x<<13;x^=x>>>17;x^=x<<5;input[j]=x&255}
+   let at=0;while(at<input.length){const r=await handle.write(input,at,input.length-at,null);assert(r.bytesWritten>0);at+=r.bytesWritten}
+   oracle.update(Uint8Array.from(input,x=>x^165));
+  }
+  await handle.sync();
+ }finally{await handle.close()}
+ const expected=oracle.digest('hex');
+ store=await SQLiteStore.open(join(dir,'cache.sqlite'));source=await openFileSource(src);
+ const engine=new StreamEngine(store,'scan-timing'),cold=await engine.buildStream(source,opts);assert(cold.published);
+ const timed=async(arm,trial,record=true)=>{
+  const dst=join(dir,'output.bin');const start=performance.now();let build,receipt;
+  ({build,receipt}=await buildAndExportStream(engine,source,dst,{...opts,scanConcurrency:arm}));
+  const wallMs=performance.now()-start;
+  assert(!build.published&&build.computed===0&&build.reused===2*size/chunkBytes&&build.generation===cold.generation);
+  assert.equal(receipt.sha256,expected);assert.equal(receipt.bytes,size);
+  assert(receipt.fused&&receipt.additionalPayloadReads===0&&build.visitedUnchanged);
+  assert.equal(build.scannedBytes,size);assert.equal(build.scanMaxConcurrent,arm);assert.equal(build.verifiedObjects,2*size/chunkBytes);assert(build.peakManagedBytes<=opts.budgetBytes);
+  const actual=createHash('sha256');let bytes=0;
+  for await(const b of createReadStream(dst)){actual.update(b);bytes+=b.length}
+  assert.equal(bytes,size);assert.equal(actual.digest('hex'),expected);await unlink(dst);
+  if(record)report.rows.push({arm,trial,wallMs,scanMs:build.scanMs,buildMs:build.buildMs,scanMaxConcurrent:build.scanMaxConcurrent,scanBatches:build.scanBatches,verifiedObjects:build.verifiedObjects,scannedBytes:build.scannedBytes,sha256:receipt.sha256});
+ };
+ const arms=[1,4,8];
+ for(const arm of arms)await timed(arm,-1,false);
+ for(let i=0;i<5;i++)for(const arm of [...arms.slice(i%3),...arms.slice(0,i%3)])await timed(arm,i);
+ const median=(arm,key)=>report.rows.filter(r=>r.arm===arm).map(r=>r[key]).sort((a,b)=>a-b)[2];
+ const summary=Object.fromEntries(arms.map(a=>[a,{wallMedianMs:median(a,'wallMs'),scanMedianMs:median(a,'scanMs'),buildMedianMs:median(a,'buildMs')}]));
+ report={...report,pass:true,sha256:expected,summary};
+}catch(e){report={...report,error:String(e),stack:e.stack};process.exitCode=1}
+finally{await source?.close();store?.close();await rm(dir,{recursive:true,force:true});await mkdir('next/results',{recursive:true});await writeFile('next/results/native-scan.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))}

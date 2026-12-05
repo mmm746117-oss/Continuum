@@ -1,0 +1,26 @@
+name: Continuum Next native concurrent scan benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/source-scan.mjs'
+      - 'next/bench/native-scan.mjs'
+      - '.github/workflows/next-native-scan.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node next/bench/native-scan.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-native-scan-evidence
+          path: next/results/native-scan.json
