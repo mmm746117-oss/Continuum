@@ -1,3 +1,4 @@
+import {buildAndWriteGraph} from '../sdk.mjs';
 import {NextEngine,digest} from '../engine.mjs';
 const assert=(v,m='assertion failed')=>{if(!v)throw Error(m)};
 async function rejects(fn,pattern){try{await fn()}catch(e){assert(pattern.test(String(e)),String(e));return}throw Error('expected rejection '+pattern)}
@@ -71,7 +72,23 @@ export async function suite(store){
   const receipt=await c.visitPublished(65536,(_,b)=>{assert(b.every(x=>x===5));delivered++},undefined,{expectedGeneration:current.generation,expectedIdentity:current.identity});
   assert(delivered===1&&receipt.generation===current.generation&&receipt.identity===current.identity);
   await rejects(()=>overlap.build(q,{...options,overlapVerification:1}),/invalid overlapVerification/);
-  return {overlap:w};
+  const simple=new NextEngine(store,'simple-delivery');
+  const p2=await sample();p2.outputs=['parity','combine'];
+  const received=[];
+  const sink=(b,e)=>{received.push({id:e.id,bytes:[...b]});b.fill(0)};
+  const cold=await buildAndWriteGraph(simple,p2,sink,options);
+  assert(cold.build.published&&!cold.receipt.fused&&cold.receipt.chunks===2);
+  const expected=JSON.stringify(received);received.length=0;
+  const warm2=await buildAndWriteGraph(simple,p2,sink,options);
+  assert(!warm2.build.published&&warm2.receipt.fused&&JSON.stringify(received)===expected);
+  p2.outputs.reverse();received.length=0;
+  await buildAndWriteGraph(simple,p2,sink,options);received.length=0;
+  const reversed=await buildAndWriteGraph(simple,p2,sink,options);
+  assert(!reversed.receipt.fused&&received.map(v=>v.id).join()==='combine,parity');
+  await rejects(()=>buildAndWriteGraph(simple,p2,sink,{...options,batchSize:0}),/invalid export limits/);
+  await rejects(()=>buildAndWriteGraph(simple,p2,()=>{throw Error('sink rejected')},options),/sink rejected/);
+  assert(!(await store.scanKeys('pin:',null,128)).length);
+  return {overlap:w,oneCallDelivery:{cold:cold.receipt,warm:warm2.receipt,reordered:reversed.receipt}};
 
  });
  await run('Fenced competing writer and recovery',async()=>{
