@@ -57,6 +57,43 @@ export async function opfsSuite(){
    return {resume:r,logicalDeleted:gc.deleted,physicalBytes:after.payloadLogBytes};
   });
  }finally{await store?.close()}
+ const compactName='compact-'+crypto.randomUUID();store=null;
+ await run('Resumable dual-log physical compaction preserves roots and pending frontier',async()=>{
+  try{
+   store=await OpfsStore.open(compactName);
+   const base=fixture(8),bytes=new Uint8Array(await base.arrayBuffer());
+   for(let i=0;i<bytes.length;i++)bytes[i]^=37;
+   const current=new Blob([bytes]);bytes[0]^=1;const edit=new Blob([bytes]);
+   let e=new StreamEngine(store,'compact');await e.buildStream(base,opts);await e.buildStream(current,opts);
+   const controller=new AbortController();
+   await rejects(()=>e.buildStream(edit,{...opts,signal:controller.signal,onProgress:()=>controller.abort()}),/AbortError/);
+   const saved=await e.inspect(),gc=await collectGarbage(store);check(gc.done&&gc.objectsDeleted>=16);
+   const before=(await store.stats()).payloadLogBytes;
+   // A pinned reader must not be stranded by a paused compaction.
+   let ready,release;const started=new Promise(r=>ready=r),gate=new Promise(r=>release=r);
+   const reader=e.visitPublished(opts.budgetBytes,async()=>{ready();await gate});
+   try{await started;await rejects(()=>store.compact(),/active reader pin/)}finally{release();await reader}
+   const part=await store.compact({maxObjects:2});check(!part.done&&part.moved===2);
+   await rejects(()=>store.atomic(['probe'],t=>t.put('probe',1)),/compaction active/);
+   // Inject a failure after destination flush but before pointer/cursor commit.
+   const original=store.saveManifest.bind(store);
+   store.saveManifest=async(s,keys,fn)=>{if(keys?.length)throw Error('injected relocation commit failure');return original(s,keys,fn)};
+   try{await rejects(()=>store.compact({maxObjects:1}),/injected relocation/)}finally{store.saveManifest=original}
+   await store.close();store=await OpfsStore.open(compactName);e=new StreamEngine(store,'compact');
+   check(JSON.stringify(await e.inspect())===JSON.stringify(saved),'pending state changed');
+   let result;do{result=await store.compact({maxObjects:3})}while(!result.done);
+   const after=(await store.stats()).payloadLogBytes;
+   check(after<before&&result.totalReclaimedBytes===before-after,'physical reclaim');
+   await verify(e,current);
+   const r=await e.buildStream(edit,opts);check(r.published&&r.initial===saved.pending.committed&&r.computed===0);
+   await verify(e,edit);
+   await collectGarbage(store);
+   const second=await store.compact({maxObjects:128});check(second.done&&second.totalReclaimedBytes>0,'second compaction');
+   await store.close();store=await OpfsStore.open(compactName);e=new StreamEngine(store,'compact');
+   await verify(e,edit);const warm=await e.buildStream(edit,opts);check(!warm.published&&warm.computed===0);
+   return {before,after,reclaimed:before-after,second,checkpoint:r.initial,warm};
+  }finally{await store?.close()}
+ });
  return rows;
 }
 export async function opfsBenchmark(){
