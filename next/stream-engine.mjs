@@ -41,12 +41,14 @@ export class StreamEngine extends NextEngine{
   }
   // Pre-scan without a digest array. The ordered source identity is independently
   // reconstructed from committed records before publication, including resumed chunks.
-  let identity=seed,peak=0,staged=0,computed=0,reused=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedObjects=0;
+  let identity=seed,peak=0,staged=0,computed=0,reused=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedObjects=0,lookupBatches=0;
+  const started=performance.now();
   for(let i=0;i<count;i++){
    const b=await read(i);peak=Math.max(peak,reserve(b.length));identity=await extend(identity,i,await digest(b));
    await onScan?.(Math.min(size,(i+1)*chunkBytes),size);
   }
   abort(signal);await source.assertStable?.();
+  const scanMs=performance.now()-started;
   const store=this.store,key=this.key;
   const claimed=await store.atomic([key,GC_KEY],t=>{
    requireWritable(t);const s=state(t.get(key));
@@ -57,17 +59,19 @@ export class StreamEngine extends NextEngine{
   });
   const epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation,initial=claimed.pending?.committed??total;
   check(typeof g==='string'&&integer(initial,0,total)&&initial%2===0,'invalid stream frontier');
-  function windowEnd(start,end){
+  function windowEnd(start,end,verification=false){
    let stop=start,bytes=0;
-   while(stop<end&&stop-start<concurrency){
-    const r=reserve(bytesAt(stop));if(bytes+r>budgetBytes)break;bytes+=r;stop++;
+   while(stop<end&&stop-start<(verification?64:concurrency)){
+    // Verification reads two stored payloads, not source, compute and commit copies.
+    // Six times each payload plus metadata headroom is the separate reservation.
+    const r=verification?12*bytesAt(stop)+16384:reserve(bytesAt(stop));if(bytes+r>budgetBytes)break;bytes+=r;stop++;
    }
    check(stop>start,'reservation rejected');peak=Math.max(peak,bytes);return stop;
   }
   async function verify(chunks){
    let chain=seed;
    for(let start=0;start<chunks;){
-    abort(signal);const end=windowEnd(start,chunks),keys=[];
+    abort(signal);const end=windowEnd(start,chunks,true),keys=[];
     for(let i=start;i<end;i++)keys.push(entry(g,2*i),entry(g,2*i+1));
     const rows=await store.readMany(keys),objects=new Map(),actions=new Map();
     for(let i=start;i<end;i++){
@@ -88,7 +92,7 @@ export class StreamEngine extends NextEngine{
    }
    return chain;
   }
-  const stats=(published)=>({identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,published,mode:'stream-v1'});
+  const stats=(published)=>({scanMs,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,published,mode:'stream-v1'});
   if(!claimed.pending){
    check(await verify(count)===identity,'stream source identity mismatch');
    const h=await store.read(header(g));check(h?.identity===identity&&h.count===total,'invalid published header');
@@ -99,23 +103,52 @@ export class StreamEngine extends NextEngine{
   }
   // The verified prefix supplies only a rolling digest. No per-node objects are retained.
   let chain=await verify(initial/2);
-  async function evaluate(i){
-   const input=await read(i),n=input.length,d=await digest(input),ak=await action(d,n);
-   const existing=await store.read(obj(d));if(existing!==null)await verifyObject(existing,d,n);
-   const cached=await store.read(act(ak));let output,od;
-   if(cached!==null){
-    check(cached.bytes===n&&HASH.test(cached.digest),'invalid action cache');
-    od=cached.digest;output=await store.read(obj(od));await verifyObject(output,od,n);
-   }else{
-    if(pool)output=await pool.run(name,config,[input],n,signal);
-    else{output=new Uint8Array(n);kernel(name,config,[input],output)}
-    check(output instanceof Uint8Array&&output.length===n,'invalid kernel output');od=await digest(output);
+  async function evaluateBatch(start,end){
+   const loaded=await Promise.allSettled(Array.from({length:end-start},async(_,j)=>{
+    const i=start+j,input=await read(i),n=input.length,d=await digest(input),ak=await action(d,n);
+    return {i,input,n,d,ak};
+   }));
+   const failed=loaded.find(r=>r.status==='rejected');if(failed)throw failed.reason;
+   const tasks=loaded.map(r=>r.value);
+   abort(signal);
+   const prior=await store.readMany(tasks.flatMap(t=>[obj(t.d),act(t.ak)]));lookupBatches++;
+   const wanted=new Map();
+   for(const t of tasks){
+    const existing=prior.get(obj(t.d)),cached=prior.get(act(t.ak));
+    if(existing!==null)check(sameBytes(existing,t.input),'source object integrity failure: '+t.d);
+    t.hadSource=existing!==null;t.cached=cached;
+    if(cached!==null){
+     check(cached?.bytes===t.n&&HASH.test(cached.digest),'invalid action cache');
+     check(!wanted.has(cached.digest)||wanted.get(cached.digest)===t.n,'inconsistent object size');
+     wanted.set(cached.digest,t.n);
+    }
    }
-   return {i,source:{id:'in-'+i,bytes:n,digest:d,action:null},result:{id:'out-'+i,bytes:n,digest:od,action:ak},input,output,hadSource:existing!==null,hadAction:cached!==null};
+   // A result may already be among verified source objects. Others are loaded once.
+   const verifiedSources=new Map(tasks.filter(t=>t.hadSource).map(t=>[t.d,prior.get(obj(t.d))]));
+   const missing=[...wanted.keys()].filter(d=>!verifiedSources.has(d));
+   const stored=missing.length?await store.readMany(missing.map(obj)):new Map();
+   if(missing.length)lookupBatches++;
+   const checks=await Promise.allSettled([...wanted].map(([d,n])=>{
+    const v=verifiedSources.get(d)??stored.get(obj(d));
+    return verifyObject(v,d,n);
+   }));
+   const bad=checks.find(r=>r.status==='rejected');if(bad)throw bad.reason;
+   abort(signal);
+   return Promise.allSettled(tasks.map(async t=>{
+    const {i,input,n,d,ak,cached,hadSource}=t;let output,od;
+    if(cached!==null){
+     od=cached.digest;output=verifiedSources.get(od)??stored.get(obj(od));
+    }else{
+     if(pool)output=await pool.run(name,config,[input],n,signal);
+     else{output=new Uint8Array(n);kernel(name,config,[input],output)}
+     check(output instanceof Uint8Array&&output.length===n,'invalid kernel output');od=await digest(output);
+    }
+    return {i,source:{id:'in-'+i,bytes:n,digest:d,action:null},result:{id:'out-'+i,bytes:n,digest:od,action:ak},input,output,hadSource,hadAction:cached!==null};
+   }));
   }
   for(let start=initial/2;start<count;){
    abort(signal);const end=windowEnd(start,count);maxConcurrent=Math.max(maxConcurrent,end-start);
-   const settled=await Promise.allSettled(Array.from({length:end-start},(_,j)=>evaluate(start+j)));
+   const settled=await evaluateBatch(start,end);
    const failed=settled.find(x=>x.status==='rejected');if(failed)throw failed.reason;
    const work=settled.map(x=>x.value),keys=[key,GC_KEY];
    for(const w of work)keys.push(entry(g,2*w.i),entry(g,2*w.i+1),obj(w.source.digest),obj(w.result.digest),act(w.result.action));

@@ -45,15 +45,16 @@ try:
             f.seek(5*CHUNK+17);v=f.read(1);f.seek(-1,1);f.write(bytes([v[0]^1]))
             f.flush();os.fsync(f.fileno())
         after=oracle(src);assert before!=after
-        # Exit the child immediately after the acknowledged 128th chunk pair.
+        # Exit at the first acknowledged batch at or beyond 128 chunk pairs.
         t,cut=run([ROOT/'next/bench/large-file-child.mjs',db,src],73)
-        assert cut['committed']==256 and cut['computed']==1 and cut['staged']==1
-        s=inspect();assert s['root']==old and s['pending']['committed']==256
+        checkpoint=cut['committed']
+        assert 256<=checkpoint<=262 and checkpoint%2==0 and cut['computed']==1 and cut['staged']==1
+        s=inspect();assert s['root']==old and s['pending']['committed']==checkpoint
         record('interrupted-edit',t,{'checkpoint':cut,'exitCode':73})
         t,r=run([cli,'export','--db',db,'--project','large-file','--output',dst,'--budget-mib','32'])
         assert r['sha256']==before;verify(dst,before);record('old-publication-after-exit',t,r)
         t,r=run(args);b=r['build']
-        assert b['initial']==256 and b['computed']==0 and b['staged']==0 and b['reused']==1792 and b['published']
+        assert b['initial']==checkpoint and b['computed']==0 and b['staged']==0 and b['reused']==2*COUNT-checkpoint and b['published']
         assert r['receipt']['sha256']==after and b['peakManagedBytes']<=report['budgetBytes']
         verify(dst,after);record('resume-edit',t,r)
         t,r=run(args);b=r['build']

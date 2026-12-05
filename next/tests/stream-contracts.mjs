@@ -10,13 +10,15 @@ export async function streamSuite(store,pool){
  await run('Bounded streaming build and ordered multi-page output',async()=>{
   first=await e.buildStream(new Blob([before]),{...opts,pool});check(first.published&&first.total===522&&first.digestIndexBytes===0&&first.peakManagedBytes<=opts.budgetBytes);
   const h=await store.read('header:'+first.generation);check(h.outputPages===3&&h.outputCount===261);
-  await verify(e,before);return {total:first.total,peakManagedBytes:first.peakManagedBytes,digestIndexBytes:first.digestIndexBytes};
+  await verify(e,before);check(first.lookupBatches>=first.batches&&first.lookupBatches<=2*first.batches,'lookup window count');
+  check(first.verificationBatches<first.batches,'verification should use wider budgeted windows');
+  return {total:first.total,peakManagedBytes:first.peakManagedBytes,digestIndexBytes:first.digestIndexBytes,lookupBatches:first.lookupBatches,verificationBatches:first.verificationBatches};
  });
  await run('Interrupted edit preserves old root; resumes durable pairs',async()=>{
   const c=new AbortController();await reject(()=>e.buildStream(new Blob([edited]),{...opts,pool,signal:c.signal,onProgress:p=>{if(p.committed>=16)c.abort()}}),/AbortError/);
   const s=await e.inspect();check(s.root.generation===first.generation&&s.pending.committed===16);await verify(e,before);
   latest=await e.buildStream(new Blob([edited]),{...opts,pool});check(latest.initial===16&&latest.published&&latest.computed===0&&latest.staged===0);await verify(e,edited);
-  const warm=await e.buildStream(new Blob([edited]),opts);check(!warm.published&&warm.reused===522&&warm.computed===0);
+  const warm=await e.buildStream(new Blob([edited]),opts);check(!warm.published&&warm.reused===522&&warm.computed===0&&warm.lookupBatches===0&&warm.peakManagedBytes<=opts.budgetBytes);
   return {initial:latest.initial,repeatReused:warm.reused};
  });
  await run('Share deterministic action cache with general DAG and reclaim history',async()=>{
