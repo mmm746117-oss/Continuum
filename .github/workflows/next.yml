@@ -1,0 +1,50 @@
+name: Continuum Next integrated foundation
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/**'
+      - '.github/workflows/next.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node next/tests/native.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-native-${{ matrix.os }}
+          path: next/results/native.json
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_BROWSER"
+      - run: python next/tests/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-browser-${{ matrix.browser }}
+          path: next/results/${{ matrix.browser }}.json

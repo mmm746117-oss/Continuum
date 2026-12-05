@@ -1,0 +1,69 @@
+import {NextEngine,digest} from '../engine.mjs';
+const assert=(v,m='assertion failed')=>{if(!v)throw Error(m)};
+async function rejects(fn,pattern){try{await fn()}catch(e){assert(pattern.test(String(e)),String(e));return}throw Error('expected rejection '+pattern)}
+const options={budgetBytes:65536,concurrency:4};
+export async function sample(edited=false){
+ const a=new Uint8Array(8).fill(edited?3:1),b=new Uint8Array(8).fill(2);
+ const source=async(id,x)=>({kind:'source',id,bytes:x.length,sha256:await digest(x),load(out){out.set(x)}});
+ const op=(id,deps,operator,compute)=>({kind:'compute',id,bytes:8,deps,operator,version:'1',config:'{}',compute});
+ return {nodes:[await source('a',a),await source('b',b),op('parity',['a'],'parity',async([x],out)=>{for(let i=0;i<8;i++)out[i]=x[i]&1}),op('double',['b'],'double',([x],out)=>{for(let i=0;i<8;i++)out[i]=x[i]*2}),op('combine',['parity','double'],'sum',([x,y],out)=>{for(let i=0;i<8;i++)out[i]=x[i]+y[i]})],outputs:['combine']};
+}
+async function output(e){const got=[];await e.visitPublished(65536,(_,b)=>got.push(...b));return got}
+export async function suite(store){
+ const rows=[],run=async(label,fn)=>{try{const details=await fn();rows.push({label,pass:true,...(details??{})})}catch(e){rows.push({label,pass:false,error:String(e),stack:e.stack})}};
+ const c=new NextEngine(store,'project'),p=await sample(),q=await sample(true);
+ await run('Atomic backend rollback and declared-key restriction',async()=>{
+  await rejects(()=>store.atomic(['probe'],t=>{t.put('probe',{value:1});throw Error('deliberate abort')}),/deliberate abort/);
+  assert(await store.read('probe')===null);await rejects(()=>store.atomic(['probe'],t=>t.get('other')),/undeclared read/);
+ });
+ await run('Fresh graph and bounded ready batches',async()=>{
+  const r=await c.build(p,options);assert(r.staged===2&&r.computed===3&&r.maxConcurrent===2&&r.batches===3&&r.published,JSON.stringify(r));assert(r.peakManagedBytes<=options.budgetBytes);
+  assert((await output(c)).join()==='5,5,5,5,5,5,5,5');return {metrics:r};
+ });
+ await run('Actual-output change pruning',async()=>{
+  const r=await c.build(q,options);assert(r.staged===1&&r.computed===1&&r.reused===3,JSON.stringify(r));assert((await output(c)).every(x=>x===5));return {metrics:r};
+ });
+ await run('Historical reversion and cross-project CAS',async()=>{
+  const r=await c.build(p,options),other=new NextEngine(store,'other'),x=await other.build(q,options);
+  assert(r.computed===0&&r.staged===0&&r.reused===5&&r.published);assert(x.computed===0&&x.staged===0&&x.reused===5&&x.published);assert((await output(other)).every(x=>x===5));
+ });
+ await run('Warm repeat and immutable old publication during edit',async()=>{
+  const warm=await c.build(p,options);assert(!warm.published&&warm.reused===5&&warm.computed===0);
+  const before=(await c.inspect()).root;const controller=new AbortController();
+  await rejects(()=>c.build(q,{...options,signal:controller.signal,onProgress:r=>{if(r.committed===2)controller.abort()}}),/AbortError/);
+  const s=await c.inspect();assert(s.root.generation===before.generation&&s.pending.committed===2);assert((await output(c)).every(x=>x===5));
+  const r=await c.build(q,options);assert(r.initial===2&&r.published&&r.reused===3);
+ });
+ await run('Fenced competing writer and recovery',async()=>{
+  const first=new NextEngine(store,'race'),second=new NextEngine(store,'race');let replacement;
+  await rejects(()=>first.build(p,{...options,onProgress:async r=>{if(r.committed===2&&!replacement)replacement=await second.build(p,options)}}),/stale writer/);
+  assert(replacement?.initial===2&&replacement.published);assert((await output(first)).every(x=>x===5));
+ });
+ await run('Failed batch commits neither frontier nor objects',async()=>{
+  const x=new Uint8Array(8).fill(71),y=new Uint8Array(8).fill(72),dx=await digest(x),dy=await digest(y);
+  const bad={nodes:[{kind:'source',id:'x',bytes:8,sha256:dx,load(out){out.set(x)}},{kind:'source',id:'y',bytes:8,sha256:dy,load(out){out.fill(0)}}],outputs:['x']};
+  const e=new NextEngine(store,'bad');await rejects(()=>e.build(bad,options),/source digest mismatch/);
+  assert((await e.inspect()).pending.committed===0);assert(await store.read('obj:'+dx)===null);
+  const correct={...bad,nodes:[bad.nodes[0],{...bad.nodes[1],load(out){out.set(y)}}]};
+  assert((await e.build(correct,options)).published);
+ });
+ await run('Budget rejection before claiming and concurrency constrained',async()=>{
+  const e=new NextEngine(store,'budget');await rejects(()=>e.build(p,{budgetBytes:100,concurrency:4}),/managed reservation/);
+  assert((await e.inspect()).epoch===0);
+  const r=await e.build(p,{budgetBytes:9000,concurrency:4});assert(r.maxConcurrent===1&&r.peakManagedBytes<=9000);
+ });
+ await run('Different pending identity requires explicit discard',async()=>{
+  const e=new NextEngine(store,'discard'),controller=new AbortController();
+  await rejects(()=>e.build(p,{...options,signal:controller.signal,onProgress:()=>controller.abort()}),/AbortError/);
+  const old=await e.inspect();await rejects(()=>e.build(q,options),/different pending plan/);
+  assert(await e.discardPending(old.pending.identity));assert((await e.build(q,options)).published);
+ });
+ await run('Corruption fails closed on warm verification and export',async()=>{
+  const bytes=new Uint8Array(8).fill(93),d=await digest(bytes),e=new NextEngine(store,'corrupt');
+  const plan={nodes:[{kind:'source',id:'a',bytes:8,sha256:d,load(out){out.set(bytes)}}],outputs:['a']};
+  await e.build(plan,options);await store.atomic(['obj:'+d],t=>t.put('obj:'+d,new Uint8Array(8)));
+  await rejects(()=>e.build(plan,options),/object integrity failure/);
+  await rejects(()=>output(e),/object integrity failure/);
+ });
+ return rows;
+}
