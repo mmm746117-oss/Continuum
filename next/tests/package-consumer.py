@@ -17,12 +17,27 @@ def check(label):
 try:
     with tempfile.TemporaryDirectory(prefix='continuum-package-') as tmp:
         d=pathlib.Path(tmp)
-        pack=json.loads(run([NPM,'pack',str(ROOT/'next'),'--json','--pack-destination',d],d))[0]
-        tar=d/pack['filename']
+        candidate=os.environ.get('NEXT_CANDIDATE_TARBALL')
+        if candidate:
+            tar=pathlib.Path(candidate).resolve(strict=True)
+            assert tar.is_file()
+            expected=os.environ['NEXT_CANDIDATE_SHA256']
+            assert hashlib.sha256(tar.read_bytes()).hexdigest()==expected,'candidate tarball digest mismatch'
+            import tarfile
+            with tarfile.open(tar,'r:gz') as archive:
+                members=archive.getmembers()
+                assert all(m.isfile() and m.name.startswith('package/') for m in members)
+                names={m.name[len('package/'):] for m in members}
+                assert len(names)==len(members),'duplicate package paths'
+        else:
+            pack=json.loads(run([NPM,'pack',str(ROOT/'next'),'--json','--pack-destination',d],d))[0]
+            tar=d/pack['filename']
+            names={x['path'] for x in pack['files']}
         report['tarballSha256']=hashlib.sha256(tar.read_bytes()).hexdigest()
         report['packageBytes']=tar.stat().st_size
-        report['fileCount']=len(pack['files'])
-        names={x['path'] for x in pack['files']}
+        report['fileCount']=len(names)
+        report['candidateCommit']=os.environ.get('GITHUB_SHA')
+        report['exactCandidate']=bool(candidate)
         assert {'package.json','sdk.mjs','native-sdk.mjs','browser-sdk.mjs','paged-graph.mjs','opfs-worker.mjs','cli.mjs','remote-worker-cli.mjs'}<=names
         assert all('/' not in n and (n.endswith('.mjs') or n in {'README.md','package.json'}) for n in names),names
         (d/'package.json').write_text(json.dumps({'name':'private-consumer','version':'1.0.0','private':True,'type':'module'}))
