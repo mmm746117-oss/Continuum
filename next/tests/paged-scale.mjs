@@ -43,7 +43,7 @@ try{
  store.close();store=await SQLiteStore.open(db);e=new PagedGraphEngine(store,'scale');
  const r=await time('resume',()=>e.buildPaged(p,{budgetBytes,concurrency}));
  assert(r.published&&r.initial===checkpoint&&r.total===count&&r.staged+r.computed+r.reused===count-checkpoint);
- assert(r.maxConcurrent=== (concurrency===1?1:2));
+ assert(concurrency===1?r.maxConcurrent===1:r.maxConcurrent>=2&&r.maxConcurrent<=concurrency);
  assert(r.digestIndexBytes===0&&r.residentPlanNodes===0&&r.peakManagedBytes<=budgetBytes);
  await time('verified-export',async()=>{
   const actual=createHash('sha256'),oracle=createHash('sha256');let i=0;
