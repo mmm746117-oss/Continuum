@@ -1,0 +1,65 @@
+{
+  "run": 47467043417,
+  "commit": "173fe6cb3e0448a9f8bae33b52b947ebd7a3bdc8",
+  "scope": "32 MiB XOR desktop Chromium; 3 rotated trials per durable arm and phase; separate full verify and export; direct non-durable stream not equivalent",
+  "independentPythonOracle": true,
+  "mediansMs": {
+    "alpha": {
+      "cold": {
+        "scan": 447.6,
+        "build": 2846,
+        "export": 1002
+      },
+      "edit": {
+        "scan": 443.3,
+        "build": 2502.1,
+        "export": 1008.2
+      },
+      "repeat": {
+        "scan": 435.9,
+        "build": 834.3,
+        "export": 1013.4
+      }
+    },
+    "nextInline": {
+      "cold": {
+        "scan": 437.6,
+        "build": 2397.9,
+        "export": 1038.6
+      },
+      "edit": {
+        "scan": 438.1,
+        "build": 1763.1,
+        "export": 1029.6
+      },
+      "repeat": {
+        "scan": 442.5,
+        "build": 875,
+        "export": 1031.8
+      }
+    },
+    "nextWorkers": {
+      "cold": {
+        "scan": 445.4,
+        "build": 2282.5,
+        "export": 1042.1
+      },
+      "edit": {
+        "scan": 434.1,
+        "build": 1779.8,
+        "export": 1032.9
+      },
+      "repeat": {
+        "scan": 439.9,
+        "build": 880.4,
+        "export": 1036.6
+      }
+    },
+    "directStreamTotal": {
+      "cold": 721.8,
+      "edit": 723.9,
+      "repeat": 698.3
+    }
+  },
+  "limitations": "log-derived rounded medians; three trials; no third-party direct equivalence or physical iPad performance claim"
+}

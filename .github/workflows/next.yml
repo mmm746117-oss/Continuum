@@ -23,6 +23,7 @@ jobs:
           node-version: '22'
       - run: node next/tests/native.mjs
       - run: node next/tests/worker-native.mjs
+      - run: node next/tests/gc-native.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -30,6 +31,7 @@ jobs:
           path: |
             next/results/native.json
             next/results/native-workers.json
+            next/results/native-gc.json
   browser:
     strategy:
       fail-fast: false
@@ -47,6 +49,7 @@ jobs:
       - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_BROWSER"
       - run: python next/tests/browser.py
       - run: NEXT_WORKERS=1 python next/tests/browser.py
+      - run: NEXT_GC=1 python next/tests/browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -54,3 +57,4 @@ jobs:
           path: |
             next/results/${{ matrix.browser }}.json
             next/results/${{ matrix.browser }}-workers.json
+            next/results/${{ matrix.browser }}-gc.json

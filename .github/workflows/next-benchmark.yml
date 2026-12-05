@@ -4,6 +4,7 @@ on:
   push:
     branches: [continuum-next]
     paths:
+      - 'next/*.mjs'
       - 'next/tests/benchmark*'
       - '.github/workflows/next-benchmark.yml'
 permissions:
