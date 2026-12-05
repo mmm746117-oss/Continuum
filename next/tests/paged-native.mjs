@@ -51,4 +51,4 @@ try{
  rows.push(await crashPaged(join(dir,'crash.sqlite')));
 }catch(e){rows.push({label:'Native paged graph',pass:false,error:String(e),stack:e.stack})}
 finally{await handle?.close();store?.close();await rm(dir,{recursive:true,force:true})}
-await mkdir('next/results',{recursive:true});await writeFile('next/results/native-paged.json',JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));assert.equal(rows.length,10);assert(rows.every(r=>r.pass));
+await mkdir('next/results',{recursive:true});await writeFile('next/results/native-paged.json',JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));assert.equal(rows.length,11);assert(rows.every(r=>r.pass));
