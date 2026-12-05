@@ -22,11 +22,14 @@ jobs:
         with:
           node-version: '22'
       - run: node next/tests/native.mjs
+      - run: node next/tests/worker-native.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: next-native-${{ matrix.os }}
-          path: next/results/native.json
+          path: |
+            next/results/native.json
+            next/results/native-workers.json
   browser:
     strategy:
       fail-fast: false
@@ -43,8 +46,11 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_BROWSER"
       - run: python next/tests/browser.py
+      - run: NEXT_WORKERS=1 python next/tests/browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: next-browser-${{ matrix.browser }}
-          path: next/results/${{ matrix.browser }}.json
+          path: |
+            next/results/${{ matrix.browser }}.json
+            next/results/${{ matrix.browser }}-workers.json

@@ -31,3 +31,6 @@ Current boundaries: 100,000 node validation cap (not a measured scale guarantee)
 
 ## Qualification
 Run `node next/tests/native.mjs` (Node 22.13+) and `NEXT_BROWSER=chromium python next/tests/browser.py` with Playwright installed. The integrated CI matrix covers native Windows/Linux/macOS, Chromium/Firefox/WebKit, same shared contracts, actual output pruning, historical reuse, cross-project deduplication, atomic rollback, stale writers, cancellation, budget gating, corruption and real native child-process exit. CI pending; no physical or competitor claims.
+
+## Worker execution
+Use `nativePool(4)` or `browserPool(4)` and `planChunks(blob,{name:'xor',params:{mask:165},pool})`. Built-in versioned unary and binary byte kernels share identical cache identities across inline and worker transports. Explicit extra scratch reservation covers transferred copies and result buffers; callbacks still trusted. Pool does bounded dispatch, drains running work before reporting cancellation, fails closed on transport failure. True worker threads for these kernels; arbitrary callbacks remain async in caller context. Close pool after builds. This is not a universal native code or GPU executor. Worker matrix pending.

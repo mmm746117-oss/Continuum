@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[2]
 engine=os.environ.get('NEXT_BROWSER','chromium')
+workers=os.environ.get('NEXT_WORKERS')=='1'
 assert engine in ('chromium','firefox','webkit')
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -11,11 +12,11 @@ try:
  with sync_playwright() as p:
   browser=getattr(p,engine).launch(headless=True,**({'args':['--no-sandbox']} if engine=='chromium' else {}))
   page=browser.new_page()
-  page.goto(f'http://127.0.0.1:{server.server_port}/next/tests/browser.html')
+  page.goto(f'http://127.0.0.1:{server.server_port}/next/tests/'+('worker-browser.html' if workers else 'browser.html'))
   page.wait_for_function('Array.isArray(window.results)',timeout=120000)
   rows=page.evaluate('window.results')
-  out=root/'next/results'/f'{engine}.json';out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(rows,indent=2))
+  out=root/'next/results'/(f'{engine}'+('-workers' if workers else '')+'.json');out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(rows,indent=2))
   print(json.dumps(rows,indent=2))
-  assert len(rows)==10 and all(x['pass'] for x in rows),rows
+  assert len(rows)==(3 if workers else 10) and all(x['pass'] for x in rows),rows
   browser.close()
 finally:server.shutdown()

@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore} from '../idb.mjs';import {browserPool} from '../pool-browser.mjs';import {workerSuite} from './worker-contracts.mjs';
+let store,pool;try{store=await BrowserStore.open('workers-'+crypto.randomUUID());pool=browserPool(4);const rows=await workerSuite(store,pool);await pool.close();store.close();window.results=rows}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{await pool?.close();store?.close()}
+</script>
