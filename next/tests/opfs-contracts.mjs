@@ -1,4 +1,4 @@
-import {OpfsStore,BrowserStore,NextEngine,StreamEngine,planChunks,digest,collectGarbage} from '../browser-sdk.mjs';
+import {OpfsStore,BrowserStore,NextEngine,PagedGraphEngine,StreamEngine,planChunks,digest,collectGarbage} from '../browser-sdk.mjs';
 import {suite} from './contracts.mjs';
 const check=(v,m='assertion failed')=>{if(!v)throw Error(m)};
 async function rejects(fn,re){try{await fn()}catch(e){check(re.test(String(e)),String(e));return}throw Error('expected rejection '+re)}
@@ -93,6 +93,37 @@ export async function opfsSuite(){
    await verify(e,edit);const warm=await e.buildStream(edit,opts);check(!warm.published&&warm.computed===0);
    return {before,after,reclaimed:before-after,second,checkpoint:r.initial,warm};
   }finally{await store?.close()}
+ });
+ await run('Worker verification hashes all payloads, retains only requested outputs and rejects corruption',async()=>{
+  const name='worker-verify-'+crypto.randomUUID();let s;
+  try{
+   s=await OpfsStore.open(name,{verifyInWorker:true});
+   const b=Uint8Array.of(1,2,3,4),d=await digest(b);
+   const plan={nodes:[{kind:'source',id:'a',bytes:4,sha256:d,load(out){out.set(b)}},{kind:'compute',id:'x',bytes:4,deps:['a'],operator:'worker-verify',version:'1',config:'{}',compute([v],out){out.set(v.map(x=>x^165))}},{kind:'compute',id:'y',bytes:4,deps:['a'],operator:'worker-verify',version:'1',config:'{}',compute([v],out){out.set(v.map(x=>x^165))}}],outputs:['x','y']};
+   const provider={count:3,outputCount:2,output:i=>i+1,node:i=>i===0?plan.nodes[0]:{...plan.nodes[i],deps:[0]}};
+   const budgetBytes=262144,expected=b.map(x=>x^165);
+   const retainedDigest=await digest(expected);
+   for(const [e,build] of [[new NextEngine(s,'resident'),(e,o)=>e.build(plan,o)],[new PagedGraphEngine(s,'indexed'),(e,o)=>e.buildPaged(provider,o)]]){
+    const cold=await build(e,{budgetBytes});check(cold.published&&cold.workerVerifiedObjects===2,JSON.stringify(cold));
+    let before=await s.stats();const warm=await build(e,{budgetBytes}),after=await s.stats();
+    check(!warm.published&&warm.workerVerifiedObjects===2&&after.workerVerifiedObjects-before.workerVerifiedObjects===2);
+    check(after.workerReturnedBytes===before.workerReturnedBytes,'non-output bytes transferred');
+    before=after;let visited=0;
+    const fused=await build(e,{budgetBytes,onVerifiedOutput(_,v){check(v.every((x,i)=>x===expected[i]));v.fill(0);visited++}});
+    const end=await s.stats();check(fused.visitedUnchanged&&visited===2&&fused.workerVerifiedObjects===2);
+    check(end.workerReturnedBytes-before.workerReturnedBytes===4,'duplicate output not retained once');
+    const key='obj:'+d,corrupt=b.slice();corrupt[0]^=1;
+    await s.atomic([key],t=>t.put(key,corrupt));
+    try{await rejects(()=>build(e,{budgetBytes,onVerifiedOutput(){throw Error('unexpected visitor')}}),/object integrity failure/)}
+    finally{await s.atomic([key],t=>t.put(key,b))}
+    check((await s.scanKeys('pin:',null,128)).length===0,'reader pin leaked');
+    check(!(await build(e,{budgetBytes})).published);
+   }
+   await s.close();s=await OpfsStore.open(name);
+   const portable=await new PagedGraphEngine(s,'indexed').buildPaged(provider,{budgetBytes});
+   check(!portable.published&&portable.workerVerifiedObjects===0);
+   return {portable,retainedDigest};
+  }finally{await s?.close()}
  });
  return rows;
 }
