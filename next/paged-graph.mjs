@@ -16,11 +16,12 @@ async function verified(b,d,n){check(b instanceof Uint8Array&&b.length===n&&awai
  * in managed buffer reservation. Same CAS/action and publication as NextEngine.
  */
 export class PagedGraphEngine extends NextEngine{
- async buildPaged(provider,{budgetBytes=32*1048576,concurrency=1,verifyWindow=8,signal,onProgress}={}){
+ async buildPaged(provider,{budgetBytes=32*1048576,concurrency=1,verifyWindow=8,signal,onProgress,onVerifiedOutput}={}){
   check(!this.busy,'engine busy');this.busy=true;
-  try{return await this._paged(provider,{budgetBytes,concurrency,verifyWindow,signal,onProgress})}finally{this.busy=false}
+  try{return await this._paged(provider,{budgetBytes,concurrency,verifyWindow,signal,onProgress,onVerifiedOutput})}finally{this.busy=false}
  }
- async _paged(p,{budgetBytes,concurrency,verifyWindow,signal,onProgress}){
+ async _paged(p,{budgetBytes,concurrency,verifyWindow,signal,onProgress,onVerifiedOutput}){
+  check(onVerifiedOutput===undefined||typeof onVerifiedOutput==='function','invalid verified output visitor');
   const count=p?.count,outputCount=p?.outputCount,store=this.store,key=this.key;
   check(int(count,1,1000000)&&int(outputCount,1,count)&&typeof p.node==='function'&&typeof p.output==='function','invalid indexed graph provider');
   check(int(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&int(concurrency,1,16)&&int(verifyWindow,1,64),'invalid scheduler limits');
@@ -32,7 +33,7 @@ export class PagedGraphEngine extends NextEngine{
    return digest(bytes);
   }
   const seed=await hash(['next-paged-graph-v1',count,outputCount]);
-  let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedPayloadReads=0;
+  let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedPayloadReads=0,visitedOutputs=0;
   async function node(i){
    abort(signal);const n=await p.node(i);
    check(n&&int(n.bytes,1,64*1048576),'invalid node '+i);
@@ -71,7 +72,8 @@ export class PagedGraphEngine extends NextEngine{
   // Full verification may group consecutive nodes regardless of their
   // dependencies: all entries already exist. Bound both metadata keys and
   // payload buffers, and drain every hash before accepting the next window.
-  async function verifyRange(limit,chain=seed){
+  async function verifyRange(limit,chain=seed,visit){
+   let nextOutput=visit?await output(0):null;
    for(let offset=0;offset<limit;){
     abort(signal);const window=[],keys=new Set();let reserved=0;
     for(let i=offset;i<limit&&window.length<verifyWindow;i++){
@@ -106,18 +108,39 @@ export class PagedGraphEngine extends NextEngine{
     const hashes=await Promise.allSettled([...objects].map(([d,n])=>verified(rows.get(obj(d)),d,n)));
     const corrupt=hashes.find(x=>x.status==='rejected');if(corrupt)throw corrupt.reason;
     for(const {i,n} of window)chain=await extend(chain,i,n);
+    if(visit){
+     while(nextOutput!==null&&nextOutput<offset+window.length){
+      abort(signal);check(nextOutput>=offset,'invalid fused output order');
+      const e=metadata.get(entry(g,nextOutput));
+      await visit(Object.freeze({...e}),rows.get(obj(e.digest)).slice());
+      visitedOutputs++;const previous=nextOutput;
+      nextOutput=visitedOutputs<outputCount?await output(visitedOutputs):null;
+      check(nextOutput===null||nextOutput>previous,'invalid fused output order');
+     }
+    }
     abort(signal);verifiedObjects+=window.length;verifiedPayloadReads+=objects.size;verificationBatches++;offset+=window.length;
    }
    return chain;
   }
-  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,nativeMetadataHashes,readOnlyWarm:!published&&readOnly,published,mode:'paged-graph-v1'});
+  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,nativeMetadataHashes,visitedOutputs,visitedUnchanged:!published&&!!onVerifiedOutput,readOnlyWarm:!published&&readOnly&&!onVerifiedOutput,published,mode:'paged-graph-v1'});
   if(!claimed.pending){
-   const h=await store.read(header(g));check(h?.identity===identity&&h.count===count,'invalid published header');
-   let i=0;for await(const v of outputIndices(store,g,h,hash))check(i<outputCount&&v===await output(i++),'published output mismatch');check(i===outputCount,'output count mismatch');
-   check(await outputIdentity(await verifyRange(count))===identity,'paged plan changed');
-   abort(signal);await p.assertStable?.();const live=await this.inspect();
-   check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===identity&&!live.pending,'stale root');
-   reused=count;return stats(false);
+   // Retain the generation through callbacks, including concurrent GC.
+   // No visitor means the original read-only path, without durable writes.
+   const pin=onVerifiedOutput?'pin:'+crypto.randomUUID():null;
+   if(pin)await store.atomic([key,GC_KEY,pin],t=>{
+    requireWritable(t);const live=state(t.get(key));
+    check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===identity&&!live.pending,'stale root');
+    check(t.get(pin)===null,'pin collision');t.put(pin,{generation:g,identity});
+   });
+   try{
+    const h=await store.read(header(g));check(h?.identity===identity&&h.count===count,'invalid published header');
+    let i=0;for await(const v of outputIndices(store,g,h,hash))check(i<outputCount&&v===await output(i++),'published output mismatch');check(i===outputCount,'output count mismatch');
+    check(await outputIdentity(await verifyRange(count,seed,onVerifiedOutput))===identity,'paged plan changed');
+    if(onVerifiedOutput)check(visitedOutputs===outputCount,'fused output count mismatch');
+    abort(signal);await p.assertStable?.();const live=await this.inspect();
+    check(live.epoch===epoch&&live.root?.generation===g&&live.root.identity===identity&&!live.pending,'stale root');
+    reused=count;return stats(false);
+   }finally{if(pin)await store.atomic([pin],t=>t.remove(pin),{writeOnly:[pin]})}
   }
   let chain=await verifyRange(initial);
   // Only contiguous nodes whose dependencies precede the batch may execute
