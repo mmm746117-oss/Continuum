@@ -23,7 +23,7 @@ async function plan(g){
   const kids=children(c);
   nodes.push({kind:'compute',id:id(c),bytes:byteSize(c),operator:'terrain.minmax-u16le',version:'1',config:JSON.stringify({level:c.level}),deps:kids.map(id),scratchBytes:byteSize(c),compute(inputs,out){out.set(reduce(c,new Map(kids.map((k,i)=>[key(k),inputs[i]]))))}});
  }
- const index=new Map(nodes.map((n,i)=>[n.id,i]));
+ const index=paged?new Map(nodes.map((n,i)=>[n.id,i])):null;
  // Same small deterministic benchmark fixture; this adapter retains its plan.
  // It exercises indexed execution, not the out-of-core provider memory claim.
  const p=paged?{count:nodes.length,outputCount:outputs.length,output:i=>index.get(id(outputs[i])),node:i=>{const n=nodes[i];return n.kind==='source'?n:{...n,deps:n.deps.map(d=>index.get(d))}}}:{nodes,outputs:outputs.map(id)};
