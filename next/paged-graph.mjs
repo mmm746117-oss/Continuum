@@ -2,7 +2,7 @@ import {NextEngine,digest} from './engine.mjs';
 import {claimBuild} from './claim.mjs';
 import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
 import {outputIndices,pageKey} from './output-index.mjs';
-const HASH=/^[a-f0-9]{64}$/,enc=new TextEncoder(),hash=v=>digest(enc.encode(JSON.stringify(v)));
+const HASH=/^[a-f0-9]{64}$/,enc=new TextEncoder();
 const check=(v,m)=>{if(!v)throw Error(m)},int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
 const abort=s=>{if(s?.aborted)throw new DOMException('cancelled','AbortError')};
 const obj=d=>'obj:'+d,act=d=>'act:'+d,entry=(g,i)=>'entry:'+g+':'+i,header=g=>'header:'+g;
@@ -24,6 +24,13 @@ export class PagedGraphEngine extends NextEngine{
   const count=p?.count,outputCount=p?.outputCount,store=this.store,key=this.key;
   check(int(count,1,1000000)&&int(outputCount,1,count)&&typeof p.node==='function'&&typeof p.output==='function','invalid indexed graph provider');
   check(int(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&int(concurrency,1,16)&&int(verifyWindow,1,64),'invalid scheduler limits');
+  // Use the trusted adapter's optional canonical SHA-256 metadata fast path.
+  // Payload verification remains WebCrypto, and identities are unchanged.
+  let nativeMetadataHashes=0;
+  async function hash(v){const bytes=enc.encode(JSON.stringify(v)),native=store.hashMetadata?.(bytes);
+   if(native!==null&&native!==undefined){check(typeof native==='string'&&HASH.test(native),'invalid native metadata hash');nativeMetadataHashes++;return native}
+   return digest(bytes);
+  }
   const seed=await hash(['next-paged-graph-v1',count,outputCount]);
   let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedPayloadReads=0;
   async function node(i){
@@ -103,7 +110,7 @@ export class PagedGraphEngine extends NextEngine{
    }
    return chain;
   }
-  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,readOnlyWarm:!published&&readOnly,published,mode:'paged-graph-v1'});
+  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,nativeMetadataHashes,readOnlyWarm:!published&&readOnly,published,mode:'paged-graph-v1'});
   if(!claimed.pending){
    const h=await store.read(header(g));check(h?.identity===identity&&h.count===count,'invalid published header');
    let i=0;for await(const v of outputIndices(store,g,h,hash))check(i<outputCount&&v===await output(i++),'published output mismatch');check(i===outputCount,'output count mismatch');
