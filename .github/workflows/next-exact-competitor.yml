@@ -5,6 +5,7 @@ on:
     branches: [continuum-next]
     paths:
       - '.github/workflows/next-exact-competitor.yml'
+      - 'bench/competitors/vite.config.js'
 permissions:
   contents: read
   actions: read
@@ -64,7 +65,7 @@ jobs:
       - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
       - working-directory: bench/competitors
         run: |
-          npm run dev > exact-candidate-vite.log 2>&1 &
+          npm run dev -- --force > exact-candidate-vite.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           python next-durably-test.py
       - name: Separate full verification from retrieval-only evidence
