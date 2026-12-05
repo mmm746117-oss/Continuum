@@ -1,4 +1,4 @@
-name: Continuum Next private candidate qualification
+name: Continuum Next hardened private candidate qualification
 on:
   workflow_dispatch:
   push:
@@ -55,9 +55,24 @@ jobs:
         with:
           name: candidate-unqualified
           path: candidate
+      - run: node next/tests/native-hardening.mjs
+      - run: node next/tests/native-storage-failure.mjs
+      - run: node next/tests/cli-safety.mjs
+      - run: node next/tests/remote-native.mjs
+      - run: node next/tests/gc-native.mjs
       - run: node next/tests/native.mjs
       - run: node next/tests/paged-native.mjs
       - run: python next/tests/package-consumer.py
+      - run: npm install --ignore-scripts && npm run build
+      - run: python examples/asset-bundle/qualify.py
+        env:
+          CONTINUUM_CANDIDATE_TARBALL: candidate/continuum-next.tgz
+          NEXT_CANDIDATE_COMMIT: ${{ github.sha }}
+      - run: python examples/asset-bundle/qualify.py
+        env:
+          CONTINUUM_CANDIDATE_TARBALL: candidate/continuum-next.tgz
+          NEXT_CANDIDATE_COMMIT: ${{ github.sha }}
+          CONTINUUM_ASSET_SCALE: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -99,8 +114,34 @@ jobs:
           name: candidate-browser-${{ matrix.browser }}
           path: next/results/
           if-no-files-found: error
+  types:
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_CANDIDATE_SHA256: ${{ needs.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-unqualified
+          path: candidate
+      - shell: bash
+        run: |
+          echo "$NEXT_CANDIDATE_SHA256  candidate/continuum-next.tgz" | sha256sum -c -
+          work=$(mktemp -d)
+          cp candidate/continuum-next.tgz next/tests/typed-consumer.mts "$work/"
+          cd "$work"
+          npm init -y
+          npm install --save-dev --ignore-scripts --no-audit --no-fund --save-exact typescript@5.9.3
+          npm install --offline --ignore-scripts --no-audit --no-fund ./continuum-next.tgz
+          ./node_modules/.bin/tsc --strict --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --lib ES2022,DOM typed-consumer.mts
+          ./node_modules/.bin/tsc --strict --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,DOM typed-consumer.mts
   qualify:
-    needs: [pack,native,browser]
+    needs: [pack,native,browser,types]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -129,7 +170,12 @@ jobs:
           for f in reports:
               r=json.loads(f.read_text())
               assert r['pass'] and r['exactCandidate'] and r['tarballSha256']==sha and r['candidateCommit']==os.environ['GITHUB_SHA'],f
-          (p/'QUALIFICATION.json').write_text(json.dumps({'pass':True,'commit':os.environ['GITHUB_SHA'],'runId':os.environ['GITHUB_RUN_ID'],'sha256':sha,'exactPackageConsumers':6,'coreAndIndexedRegression':'six environments passed','scope':'private experimental candidate only; not public release, physical-device or power-loss certification'},indent=2))
+          assets=list(pathlib.Path('evidence').glob('*/real-asset-bundle.json'))+list(pathlib.Path('evidence').glob('*/scaled-asset-bundle.json'))
+          assert len(assets)==6,assets
+          for f in assets:
+              r=json.loads(f.read_text())
+              assert r['pass'] and r['candidateSha256']==sha and r['candidateCommit']==os.environ['GITHUB_SHA'],f
+          (p/'QUALIFICATION.json').write_text(json.dumps({'pass':True,'commit':os.environ['GITHUB_SHA'],'runId':os.environ['GITHUB_RUN_ID'],'sha256':sha,'exactPackageConsumers':6,'coreAndIndexedRegression':'six environments passed','nativeHardening':'three environments passed','realAssetConsumers':6,'strictTypes':'NodeNext and Bundler passed','scope':'hardened private candidate only; not public release, physical-device or power-loss certification'},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         with:
