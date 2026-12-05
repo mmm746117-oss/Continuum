@@ -6,7 +6,7 @@ import {claimBuild} from './claim.mjs';
 import {cachedStreamIdentity,rememberStreamIdentity} from './immutable-source.mjs';
 import {scanSource} from './source-scan.mjs';
 const MAX_CHUNKS=500000,MAX_CHUNK=4*1048576,PAGE=128,HASH=/^[0-9a-f]{64}$/;
-const enc=new TextEncoder(),hash=v=>digest(enc.encode(JSON.stringify(v)));
+const enc=new TextEncoder();
 const check=(v,m)=>{if(!v)throw Error(m)};
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const abort=s=>{if(s?.aborted)throw new DOMException('cancelled','AbortError')};
@@ -36,6 +36,14 @@ export class StreamEngine extends NextEngine{
   // Includes input/output, transfer copies, CAS comparison reads, hashing, and transaction copies.
   const reserve=n=>(pool?24:20)*n+16384;
   check(reserve(bytesAt(0))<=budgetBytes,'managed reservation rejected');
+  // Only canonical metadata uses the optional trusted native store hash.
+  // Payload hashing remains WebCrypto, including concurrent source scans.
+  let nativeMetadataHashes=0;
+  const hash=v=>{
+   const bytes=enc.encode(JSON.stringify(v)),native=this.store.hashMetadata?.(bytes);
+   if(native!=null){check(typeof native==='string'&&HASH.test(native),'invalid native metadata digest');nativeMetadataHashes++;return native}
+   return digest(bytes);
+  };
   const seed=await hash(['next-stream-v1',size,chunkBytes,name,KERNEL_VERSION,configText,count]);
   const extend=(chain,i,d)=>hash(['next-stream-link-v1',chain,i,bytesAt(i),d]);
   const action=(d,n)=>hash(['next-action-v1','continuum.builtin.'+name,KERNEL_VERSION,configText,n,[[d,n]]]);
@@ -106,7 +114,7 @@ export class StreamEngine extends NextEngine{
    }
    return chain;
   }
-  const stats=(published)=>({scanMs,scannedBytes,scanMaxConcurrent,scanBatches,sourceScanReused:saved!==null,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm:readOnlyWarm&&!onVerifiedOutput,visitedUnchanged:!published&&!!onVerifiedOutput,published,mode:'stream-v1'});
+  const stats=(published)=>({nativeMetadataHashes,scanMs,scannedBytes,scanMaxConcurrent,scanBatches,sourceScanReused:saved!==null,buildMs:performance.now()-started-scanMs,lookupBatches,identity,generation:g,initial,total,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:0,maxBatchChunks:concurrency,readOnlyWarm:readOnlyWarm&&!onVerifiedOutput,visitedUnchanged:!published&&!!onVerifiedOutput,published,mode:'stream-v1'});
   if(!claimed.pending){
    // Fused visitor uses a durable pin, while ordinary warm builds remain
    // read-only. Sink must stage output until the complete build succeeds.
