@@ -25,19 +25,20 @@ export class AdaptiveExecutor{
    const params=canonicalParams(name,name==='xor'?{mask:165}:{}),arity=name==='add'?2:1;
    for(const n of sizes){
     abort(signal);check(integer(n,1,4*1048576)&&24*n+16384<=budgetBytes,'calibration reservation rejected');
-    const inputs=Array.from({length:arity},(_,k)=>Uint8Array.from({length:n},(_,i)=>(i*31+(i>>>8)*17+k*71)&255));
+    const makeInputs=()=>Array.from({length:arity},(_,k)=>Uint8Array.from({length:n},(_,i)=>(i*31+(i>>>8)*17+k*71)&255));
+    const inputs=makeInputs();
     const reference=await inline.run(name,params,inputs,n),eligible=arms.filter(a=>n<=a.maxBytes);
     const result=new Map(eligible.map(a=>[a.id,{times:[],rounds:[],failure:null}]));
     // Warm each executor before timing. Verify output and input preservation separately.
     for(const a of eligible){
-     try{const out=await a.executor.run(name,params,inputs,n,signal);check(equal(out,reference),'calibration oracle mismatch');check(inputs.every((v,k)=>v.every((x,i)=>x===((i*31+(i>>>8)*17+k*71)&255))),'calibration input mutated')}
+     try{const inputs=makeInputs(),out=await a.executor.run(name,params,inputs,n,signal);check(equal(out,reference),'calibration oracle mismatch');check(inputs.every((v,k)=>v.every((x,i)=>x===((i*31+(i>>>8)*17+k*71)&255))),'calibration input mutated')}
      catch(e){abort(signal);if(a.id==='inline')throw e;result.get(a.id).failure=String(e)}
     }
     for(let trial=0;trial<samples;trial++){
      for(const a of [...eligible.slice(trial%eligible.length),...eligible.slice(0,trial%eligible.length)]){
       abort(signal);const r=result.get(a.id);if(r.failure)continue;
       try{
-       let count=0,out,elapsed=0;const start=performance.now();
+       const inputs=makeInputs();let count=0,out,elapsed=0;const start=performance.now();
        do{abort(signal);out=await a.executor.run(name,params,inputs,n,signal);count++;elapsed=performance.now()-start}while(count<maxRounds&&elapsed<minSampleMs);
        check(equal(out,reference),'calibration oracle mismatch');
        check(inputs.every((v,k)=>v.every((x,i)=>x===((i*31+(i>>>8)*17+k*71)&255))),'calibration input mutated');
@@ -57,7 +58,8 @@ export class AdaptiveExecutor{
  constructor(arms,routes,rows){this.arms=new Map(arms.map(a=>[a.id,a.executor]));this.routes=routes;this.rows=rows;this.counts=new Map(arms.map(a=>[a.id,0]));this.closed=false}
  async run(name,params,inputs,bytes,signal){
   check(!this.closed,'adaptive executor closed');abort(signal);
-  const id=this.routes.get(name+':'+bytes)??'inline',out=await this.arms.get(id).run(name,params,inputs,bytes,signal);
+  const config=canonicalParams(name,params);check(integer(bytes,1,4*1048576)&&Array.isArray(inputs)&&inputs.length===(name==='add'?2:1)&&inputs.every(b=>b instanceof Uint8Array&&b.length===bytes),'adaptive kernel shape mismatch');
+  const id=this.routes.get(name+':'+bytes)??'inline',out=await this.arms.get(id).run(name,config,inputs,bytes,signal);
   abort(signal);check(out instanceof Uint8Array&&out.length===bytes,'adaptive backend invalid result');this.counts.set(id,this.counts.get(id)+1);return out;
  }
  stats(){return {backend:'adaptive-v1',kernelVersion:KERNEL_VERSION,calibration:structuredClone(this.rows),counts:Object.fromEntries(this.counts),closed:this.closed}}

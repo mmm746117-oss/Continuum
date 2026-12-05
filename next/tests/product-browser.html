@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore,browserPool} from '../browser-sdk.mjs';import {productSuite} from './product-contracts.mjs';
+let store,pool;try{store=await BrowserStore.open('product-'+crypto.randomUUID());pool=browserPool(4);window.results=await productSuite(store,pool)}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{await pool?.close();store?.close()}
+</script>

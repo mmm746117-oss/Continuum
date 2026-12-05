@@ -1,0 +1,33 @@
+{
+  "wasm": {
+    "run": 47468914965,
+    "pass": true,
+    "vectorsPerEnvironment": 64,
+    "residentMemoryBytes": 4325376,
+    "scope": "single-thread XOR microbench, copies included, not end-to-end engine timing",
+    "medianMs64KiB128Rounds": {
+      "node": {
+        "js": 14.236264,
+        "wasm": 1.515655
+      },
+      "chromium": {
+        "js": 12.5,
+        "wasm": 3.9
+      },
+      "firefox": {
+        "js": 8,
+        "wasm": 7
+      },
+      "webkit": {
+        "js": 4,
+        "wasm": 1
+      }
+    }
+  },
+  "gpuRemote": {
+    "run": 47469305950,
+    "pass": true,
+    "gpu": "software Chromium WebGPU, correctness only; timed JS oracle was Uint8Array.from, not optimized kernel",
+    "remote": "two processes on one CI host, five tests passed; trusted worker boundary, no physical distributed result"
+  }
+}

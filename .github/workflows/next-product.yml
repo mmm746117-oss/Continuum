@@ -1,0 +1,57 @@
+name: Continuum Next adaptive and asset workload
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/adaptive-executor.mjs'
+      - 'next/asset-pack.mjs'
+      - 'next/tests/product*'
+      - 'next/tests/asset-*'
+      - '.github/workflows/next-product.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node next/tests/product-native.mjs
+      - run: python next/tests/asset-oracle.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-asset-oracle
+          path: |
+            next/results/native-product.json
+            next/results/asset-oracle.json
+            next/results/asset-packs/
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NEXT_BROWSER: ${{ matrix.browser }}
+      NEXT_PRODUCT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_BROWSER"
+      - run: python next/tests/browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-product-${{ matrix.browser }}
+          path: next/results/${{ matrix.browser }}-product.json
