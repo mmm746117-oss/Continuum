@@ -33,7 +33,7 @@ export async function startRemoteWorker({token,port=0,maxBytes=256*1024,concurre
  });
  server.maxConnections=maxConnections;server.maxRequestsPerSocket=1;
  server.on('connection',socket=>{
-  connections++;const timer=setTimeout(()=>{timedOut++;socket.destroy()},Math.min(deadlineMs,10000));timer.unref();headerTimers.set(socket,timer);
+  connections++;socket.setTimeout(deadlineMs,()=>socket.destroy());const timer=setTimeout(()=>{timedOut++;socket.destroy()},Math.min(deadlineMs,10000));timer.unref();headerTimers.set(socket,timer);
   socket.once('close',()=>{connections--;clearTimeout(headerTimers.get(socket));headerTimers.delete(socket)});
  });
  try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>{server.off('error',reject);resolve()})})}
