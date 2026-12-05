@@ -1,4 +1,5 @@
 import {SQLiteStore,PagedGraphEngine,digest} from '../native-sdk.mjs';
+import {crashPaged} from './paged-crash.mjs';
 import {pagedSuite} from './paged-contracts.mjs';
 import {mkdtemp,rm,mkdir,writeFile,open} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -47,6 +48,7 @@ try{
  await assert.rejects(()=>new PagedGraphEngine(invalid,'invalid-native-hash').buildPaged(p,{budgetBytes}),/invalid native metadata hash/);
  assert.equal((await new PagedGraphEngine(store,'invalid-native-hash').inspect()).epoch,0);
  rows.push({label:'Native metadata SHA256 cross-mode cold and warm identity, strict hash validation',pass:true,native,cold,back});
+ rows.push(await crashPaged(join(dir,'crash.sqlite')));
 }catch(e){rows.push({label:'Native paged graph',pass:false,error:String(e),stack:e.stack})}
 finally{await handle?.close();store?.close();await rm(dir,{recursive:true,force:true})}
-await mkdir('next/results',{recursive:true});await writeFile('next/results/native-paged.json',JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));assert.equal(rows.length,9);assert(rows.every(r=>r.pass));
+await mkdir('next/results',{recursive:true});await writeFile('next/results/native-paged.json',JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));assert.equal(rows.length,10);assert(rows.every(r=>r.pass));
