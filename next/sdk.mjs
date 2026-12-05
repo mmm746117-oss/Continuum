@@ -14,3 +14,5 @@ export async function writePublished(engine,sink,{budgetBytes=32*1048576,signal}
  },signal);
  return {...receipt,bytes,chunks};
 }
+export {AdaptiveExecutor} from './adaptive-executor.mjs';
+export {planAssetPack} from './asset-pack.mjs';
