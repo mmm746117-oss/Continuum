@@ -1,4 +1,4 @@
-import {sameBytes} from './store.mjs';
+import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
 const MAX_NODES=100000, MAX_BYTES=64*1048576,ID=/^[A-Za-z0-9._-]{1,80}$/,HASH=/^[a-f0-9]{64}$/;
 const enc=new TextEncoder();
 export async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
@@ -52,7 +52,7 @@ export class NextEngine{
  async inspect(){return state(await this.store.read(this.key))}
  async discardPending(identity){
   check(!this.busy,'engine busy');
-  return this.store.atomic([this.key],t=>{const s=state(t.get(this.key));if(s.pending?.identity!==identity)return false;check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');t.put(this.key,{...s,epoch:s.epoch+1,pending:null});return true});
+  return this.store.atomic([this.key,GC_KEY],t=>{requireWritable(t);const s=state(t.get(this.key));if(s.pending?.identity!==identity)return false;check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');t.put(this.key,{...s,epoch:s.epoch+1,pending:null});return true});
  }
  async build(plan,{budgetBytes=32*1048576,concurrency=4,signal,onProgress}={}){
   check(!this.busy,'engine busy');this.busy=true;
@@ -64,8 +64,8 @@ export class NextEngine{
   // Preflight every reservation before creating a durable frontier.
   for(const n of nodes)check(reserve(n,nodes)<=budgetBytes,'managed reservation rejected: '+n.id);
   abort(signal);
-  const claimed=await store.atomic([key],t=>{
-   const s=state(t.get(key));check(!s.pending||s.pending.identity===p.identity,'different pending plan; discard explicitly');
+  const claimed=await store.atomic([key,GC_KEY],t=>{
+   requireWritable(t);const s=state(t.get(key));check(!s.pending||s.pending.identity===p.identity,'different pending plan; discard explicitly');
    check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');
    const next={...s,epoch:s.epoch+1,pending:s.pending??(s.root?.identity===p.identity?null:{identity:p.identity,generation:crypto.randomUUID(),committed:0})};
    t.put(key,next);return next;
@@ -112,10 +112,10 @@ export class NextEngine{
    const results=await Promise.allSettled(batch.map(evaluate));
    const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
    const work=results.map(r=>r.value);abort(signal);
-   const keys=[key];
+   const keys=[key,GC_KEY];
    for(let j=0;j<work.length;j++){const e=work[j].entry;keys.push(entryKey(g,i+j),objectKey(e.digest));if(e.action)keys.push(actionKey(e.action))}
    await store.atomic(keys,t=>{
-    const s=state(t.get(key));fenced(s,epoch,g,i);
+    requireWritable(t);const s=state(t.get(key));fenced(s,epoch,g,i);
     // Within-transaction overlays allow duplicate objects/actions in one batch.
     const objects=new Map(),actions=new Map();
     for(let j=0;j<work.length;j++){
@@ -138,8 +138,8 @@ export class NextEngine{
   // No silent fast-trust path. Full verification remains linear in bytes.
   for(let i=0;i<nodes.length;i++){abort(signal);const n=nodes[i],e=checkedEntry(await store.read(entryKey(g,i)),n,await action(n,entries));check(e.digest===entries[i].digest,'frontier changed');await object(store,e.digest,e.bytes)}
   abort(signal);
-  await store.atomic([key,headerKey(g)],t=>{
-   const s=state(t.get(key));fenced(s,epoch,g,nodes.length);check(t.get(headerKey(g))===null,'generation already published');
+  await store.atomic([key,headerKey(g),GC_KEY],t=>{
+   requireWritable(t);const s=state(t.get(key));fenced(s,epoch,g,nodes.length);check(t.get(headerKey(g))===null,'generation already published');
    t.put(headerKey(g),{identity:p.identity,count:nodes.length,outputs:p.outputs});
    t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
   });
@@ -147,14 +147,21 @@ export class NextEngine{
  }
  async visitPublished(budgetBytes,visit,signal){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER),'invalid budget');
-  const s=await this.inspect();check(s.root,'no publication');const g=s.root.generation,h=await this.store.read(headerKey(g));
-  check(h?.identity===s.root.identity&&Array.isArray(h.outputs),'invalid root header');
-  // All historical generations are retained; no concurrent GC yet.
-  for(const i of h.outputs){
-   abort(signal);check(integer(i,0,h.count-1),'invalid output index');
-   const e=await this.store.read(entryKey(g,i));check(e&&HASH.test(e.digest)&&integer(e.bytes,1,MAX_BYTES)&&6*e.bytes+8192<=budgetBytes,'invalid output/reservation');
-   await visit(Object.freeze({...e}),await object(this.store,e.digest,e.bytes));
-  }
-  return {identity:h.identity,generation:g};
+  abort(signal);
+  const token='pin:'+crypto.randomUUID(),store=this.store;
+  const root=await store.atomic([this.key,GC_KEY,token],t=>{
+   requireWritable(t);const s=state(t.get(this.key));check(s.root,'no publication');
+   check(t.get(token)===null,'pin collision');t.put(token,{generation:s.root.generation,identity:s.root.identity});return s.root;
+  });
+  try{
+   const g=root.generation,h=await store.read(headerKey(g));
+   check(h?.identity===root.identity&&Array.isArray(h.outputs),'invalid root header');
+   for(const i of h.outputs){
+    abort(signal);check(integer(i,0,h.count-1),'invalid output index');
+    const e=await store.read(entryKey(g,i));check(e&&HASH.test(e.digest)&&integer(e.bytes,1,MAX_BYTES)&&6*e.bytes+8192<=budgetBytes,'invalid output/reservation');
+    await visit(Object.freeze({...e}),await object(store,e.digest,e.bytes));
+   }
+   return {identity:h.identity,generation:g};
+  }finally{await store.atomic([token],t=>t.remove(token),{writeOnly:[token]})}
  }
 }
