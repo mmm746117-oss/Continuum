@@ -1,13 +1,15 @@
 import {NextEngine,digest} from '../../next/engine.mjs';
+import {PagedGraphEngine} from '../../next/paged-graph.mjs';
 import {BrowserStore} from '../../next/idb.mjs';
 import {source,outputs,fixture,children,key,byteSize,reduce,checkDigest} from './protocol-common.mjs';
 import oracle from '../../dist/protocol/oracle.json';
 const id=c=>'tile-'+key(c).replaceAll('/','-'),budget=8*1048576;
 const query=new URLSearchParams(location.search),fault=query.get('fault'),at=Number(query.get('at')??3);
+const paged=query.get('paged')==='1';
 const optimized=query.get('optimized')==='1',fused=query.get('fused')==='1',plans=new Map();
 const stats={computed:0,staged:0,peakManagedBytes:0};
 const report=v=>{window.terrainResult=v;document.querySelector('#result').textContent=JSON.stringify(v,null,2)};
-const store=await BrowserStore.open('next-terrain-compare'),engine=new NextEngine(store,'terrain');
+const store=await BrowserStore.open('next-terrain-compare'),engine=paged?new PagedGraphEngine(store,'terrain'):new NextEngine(store,'terrain');
 async function plan(g){
  // Only this closed deterministic fixture can reuse the source identities.
  // Ordinary mutable files and external graph plans are never implicitly cached.
@@ -21,7 +23,10 @@ async function plan(g){
   const kids=children(c);
   nodes.push({kind:'compute',id:id(c),bytes:byteSize(c),operator:'terrain.minmax-u16le',version:'1',config:JSON.stringify({level:c.level}),deps:kids.map(id),scratchBytes:byteSize(c),compute(inputs,out){out.set(reduce(c,new Map(kids.map((k,i)=>[key(k),inputs[i]]))))}});
  }
- const p={nodes,outputs:outputs.map(id)};
+ const index=new Map(nodes.map((n,i)=>[n.id,i]));
+ // Same small deterministic benchmark fixture; this adapter retains its plan.
+ // It exercises indexed execution, not the out-of-core provider memory claim.
+ const p=paged?{count:nodes.length,outputCount:outputs.length,output:i=>index.get(id(outputs[i])),node:i=>{const n=nodes[i];return n.kind==='source'?n:{...n,deps:n.deps.map(d=>index.get(d))}}}:{nodes,outputs:outputs.map(id)};
  if(optimized)plans.set(g,p);
  return {plan:p,reused:false};
 }
@@ -37,7 +42,7 @@ async function visit(includeBytes=false){
  const g=await root();if(g===null)throw Error('nothing published');
  let i=0,bytes=0;const hashes=[],tiles=[];
  await engine.visitPublished(budget,async(e,b)=>{
-  const c=outputs[i++];if(!c||e.id!==id(c))throw Error('output order');
+  const c=outputs[i++];if(!c||e.id!==(paged?'node-'+(source.length+i-1):id(c)))throw Error('output order');
   if(optimized){
    // visitPublished already independently hashes this exact buffer. Compare its
    // digest to the Python golden tile rather than hashing the same bytes twice.
@@ -63,7 +68,7 @@ window.startTerrain=async(g)=>{
    if(!c||e.id!==id(c)||b.length!==byteSize(c)||e.digest!==oracle.generations[g].tiles[i].sha256)throw Error('fused output oracle mismatch');
    fusedBytes+=b.length;fusedHashes.push({key:key(c),sha256:e.digest});
   }:undefined;
-  const r=await engine.build(p,{budgetBytes:budget,concurrency:1,onVerifiedOutput,onProgress:async x=>{
+  const r=await (paged?engine.buildPaged.bind(engine):engine.build.bind(engine))(p,{budgetBytes:budget,concurrency:1,onVerifiedOutput,onProgress:async x=>{
    stats.computed=prev.computed+x.computed;stats.staged=prev.staged+x.staged;stats.peakManagedBytes=Math.max(stats.peakManagedBytes,x.peakManagedBytes);
    if(fault==='after-commit'&&!paused&&x.computed===at){paused=true;window.terrainFault={g,phase:fault,i:at,stats:{...stats},root:await root(),committed:x.committed};await new Promise(()=>{})}
   }});
@@ -71,7 +76,7 @@ window.startTerrain=async(g)=>{
   const buildMs=performance.now()-buildStart,verifyStart=performance.now();
   if(r.visitedUnchanged&&(fusedHashes.length!==outputs.length||fusedBytes!==5505024))throw Error('fused output count');
   const result=r.visitedUnchanged?{generation:g,verified:fusedHashes.length,bytes:fusedBytes,hashes:fusedHashes,expectedStreamSha256:oracle.generations[g].streamSha256}:await visit(false),verifyMs=performance.now()-verifyStart;
-  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
+  report({pass:true,root:await root(),output:result,stats:{...stats},build:r,optimized,fused,paged,planReused,planMs,buildMs,verifyMs,elapsedMs:performance.now()-t});
  }catch(e){report({pass:false,error:String(e),stack:e.stack,stats:{...stats}})}
 };
 window.terrainReady=true;
