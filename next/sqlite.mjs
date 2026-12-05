@@ -5,11 +5,40 @@ import {decision,transactionKeys,range} from './store.mjs';
 export class SQLiteStore{
  static async open(path,options){return new SQLiteStore(path,options)}
  constructor(path,{groupedReads=false,nativeMetadataHash=false}={}){
+  if(typeof groupedReads!=='boolean'||typeof nativeMetadataHash!=='boolean')throw Error('invalid SQLite options');
   this.nativeMetadataHash=nativeMetadataHash===true;
   this.groupedReads=groupedReads===true;this.groupedStatements=new Map();
   this.db=new DatabaseSync(path);
   try{
-   this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY,v BLOB NOT NULL) WITHOUT ROWID;');
+   this.db.exec('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF;');
+   // Check ownership/schema before changing journal mode or creating tables.
+   // The old alpha used application_id=0 and exactly the same kv schema.
+   const format=()=>{
+    const id=this.db.prepare('PRAGMA application_id').get().application_id;
+    const version=this.db.prepare('PRAGMA user_version').get().user_version;
+    if(!((id===0&&version===0)||(id===1129598257&&version===1)))throw Error('unsupported or foreign SQLite cache format');
+    return id;
+   };
+   const validate=id=>{
+    const rows=this.db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY name").all();
+    if(!rows.length){if(id!==0)throw Error('missing Continuum cache schema');return false}
+    const row=rows[0],sql=String(row.sql??'').replace(/\s+/g,'').toUpperCase();
+    if(rows.length!==1||row.type!=='table'||row.name!=='kv'||row.tbl_name!=='kv'||sql!=='CREATETABLEKV(KTEXTPRIMARYKEY,VBLOBNOTNULL)WITHOUTROWID')throw Error('foreign or unsupported SQLite cache schema');
+    return true;
+   };
+   validate(format());
+   this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
+   const mode=this.db.prepare('PRAGMA journal_mode').get().journal_mode;
+   if(mode!=='wal'&&!(path===':memory:'&&mode==='memory'))throw Error('SQLite WAL unavailable');
+   // Serialize initialization, including simultaneous first opens. Recheck
+   // schema and format under the write lock before claiming empty/legacy DB.
+   this.db.exec('BEGIN IMMEDIATE');
+   try{
+    const id=format();
+    if(!validate(id))this.db.exec('CREATE TABLE kv (k TEXT PRIMARY KEY,v BLOB NOT NULL) WITHOUT ROWID');
+    if(id===0)this.db.exec('PRAGMA application_id=1129598257; PRAGMA user_version=1;');
+    this.db.exec('COMMIT');
+   }catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}
    this.select=this.db.prepare('SELECT v FROM kv WHERE k=?');
    this.remove=this.db.prepare('DELETE FROM kv WHERE k=?');
    this.scanInclusive=this.db.prepare('SELECT k FROM kv WHERE k>=? AND k<? ORDER BY k LIMIT ?');
