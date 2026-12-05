@@ -50,6 +50,13 @@ export async function suite(store){
   }finally{await store.atomic([ek],t=>t.put(ek,entry))}
   assert((await store.scanKeys('pin:',null,128)).length===0,'reader pin leaked');
   assert((await output(c)).every(x=>x===5));
+  const current=(await c.inspect()).root;
+  let delivered=0;
+  await rejects(()=>c.visitPublished(65536,()=>{delivered++},undefined,{expectedGeneration:'wrong-generation'}),/published generation changed/);
+  await rejects(()=>c.visitPublished(65536,()=>{delivered++},undefined,{expectedIdentity:'0'.repeat(64)}),/published identity changed/);
+  assert(delivered===0&&!(await store.scanKeys('pin:',null,128)).length,'mismatched publication must never deliver bytes or leak pin');
+  const receipt=await c.visitPublished(65536,(_,b)=>{assert(b.every(x=>x===5));delivered++},undefined,{expectedGeneration:current.generation,expectedIdentity:current.identity});
+  assert(delivered===1&&receipt.generation===current.generation&&receipt.identity===current.identity);
   await rejects(()=>overlap.build(q,{...options,overlapVerification:1}),/invalid overlapVerification/);
   return {overlap:w};
 
