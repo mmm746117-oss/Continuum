@@ -5,6 +5,8 @@ export type {SourceNode,ComputeNode,Node,Plan,BuildOptions,BuildResult,Manifest,
 export {sha256} from './plan.js';
 export {StreamSHA256} from './stream-hash.js';
 export {planBlobTransform,exportPublished} from './blob.js';
+export {planAssetPack} from './zip.js';
+export type {AssetInput,AssetPackOptions,AssetRecord} from './zip.js';
 export type {BlobTransform,BlobPlanOptions} from './blob.js';
 export type {CleanupResult} from './store.js';
 

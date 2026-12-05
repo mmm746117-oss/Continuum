@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc && tsc -p tsconfig.core.json && node scripts/build.mjs",
     "test": "python tests/browser_test.py",
-    "build:core": "tsc -p tsconfig.core.json"
+    "build:core": "tsc -p tsconfig.core.json",
+    "pack:core": "npm run build:core && node scripts/pack-core.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"

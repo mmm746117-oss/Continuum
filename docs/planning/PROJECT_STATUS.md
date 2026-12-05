@@ -140,3 +140,6 @@ Owner accepted the revised experimental direction. Added separate `core/` TypeSc
 
 ## Experimental E2 first slice
 E1 CI 47437152936 and original regression 47437152828 passed. Added chunked immutable Blob scan/transform, incremental SHA-256 export via writable sink, bounded paged storage cleanup with durable reader pins, and real worker termination regression plus 32 MiB+17-byte file test, edit/reuse and cleanup/error/hash tests. No changes to deployed M0 lab. CI pending. No physical test requested. Original formal M0 HOLD unchanged; 512 MiB, total memory, real app integration, external adoption not established.
+
+## E2 asset pack / E3 local SDK
+E2 first suite 47460956417 passed (18 checks plus metrics); original regression 47460956314 passed. 32 MiB+17 bytes/65 chunks, 2101248 scan and 4198400 build reservation peaks, one changed chunk and zero repeat compute, worker termination recovery. Added standard deterministic stored ZIP32 asset pack helper, independent Python ZIP validation, interrupted edit reuse test, private unlicensed alpha tarball with ESM/declarations and clean consumer check. CI pending. Original reference remains untouched; no actual NovelForge modification, registry publication, or flagship claim.

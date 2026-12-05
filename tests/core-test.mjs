@@ -1,4 +1,4 @@
-import {Continuum,sha256,StreamSHA256,planBlobTransform,exportPublished} from '../dist/core/index.js';
+import {Continuum,sha256,StreamSHA256,planBlobTransform,exportPublished,planAssetPack} from '../dist/core/index.js';
 const results=[];
 const eq=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error('expected '+JSON.stringify(b)+' got '+JSON.stringify(a))};
 async function rejects(fn,match){try{await fn()}catch(e){if(String(e).includes(match))return;throw e}throw Error('expected rejection: '+match)}
@@ -137,5 +137,42 @@ await test('actual worker termination at committed frontier, then resume',async(
  const cut=await run(true);eq(cut.committed,3);eq((await c.inspect()).pending.entries.length,3);eq((await c.inspect()).root,null);
  const resumed=await run(false);eq([resumed.initial,resumed.computed,resumed.published],[3,1,true]);eq(await read(c),[['out1',[5,7,9]],['out2',[11,13,15]]]);
 });
+
+const assets=()=>[
+ {path:'scenes/intro.txt',blob:new Blob(['hello Continuum'])},
+ {path:'images/背景.bin',blob:new Blob([Uint8Array.from({length:1025},(_,i)=>i&255)])},
+ {path:'empty.txt',blob:new Blob([])}
+];
+async function zipExport(c){
+ const pieces=[];const receipt=await exportPublished(c,new WritableStream({write(b){pieces.push(b.slice())}}),budget);
+ const bytes=new Uint8Array(await new Blob(pieces).arrayBuffer());eq(receipt.sha256,await sha256(bytes));return {bytes,sha256:receipt.sha256};
+}
+await test('standard ZIP32 asset archive, deterministic order, selective reuse, old root and resume',async()=>{
+ const c=core(),a=assets(),options={budgetBytes:budget,chunkBytes:512};
+ const p=await planAssetPack(a,options),r=await c.build(p.plan,{budgetBytes:budget});eq([r.staged,r.computed],[11,0]);
+ const first=await zipExport(c);eq(first.bytes.length,p.zipBytes);
+ const reorder=await planAssetPack([...a].reverse(),options),warm=await c.build(reorder.plan,{budgetBytes:budget});eq([warm.staged,warm.computed,warm.reused,warm.published],[0,0,11,false]);
+ const next=assets(),changed=Uint8Array.from({length:1025},(_,i)=>i&255);changed[513]=17;next[1].blob=new Blob([changed]);
+ const edit=await planAssetPack(next,options),controller=new AbortController();
+ await rejects(()=>c.build(edit.plan,{budgetBytes:budget,signal:controller.signal,onProgress:p=>{if(p.committed===4)controller.abort()}}),'AbortError');
+ eq((await zipExport(c)).sha256,first.sha256);
+ const resume=await c.build(edit.plan,{budgetBytes:budget});eq([resume.initial,resume.staged,resume.computed,resume.reused],[4,1,0,6]);
+ const second=await zipExport(c);if(second.sha256===first.sha256)throw Error('edit did not change archive');
+ const encode=b=>btoa(String.fromCharCode(...b));
+ window.assetZipEvidence={base:encode(first.bytes),edited:encode(second.bytes),baseDigest:first.sha256,editedDigest:second.sha256,assets:p.assets,editedAssets:edit.assets};
+ eq((await sweep(c)).deleted,3);
+});
+await test('ZIP paths, duplicates, conflicts and budget validation',async()=>{
+ for(const path of ['../bad','/abs','a\\b','C:bad','a//b','a/..','NUL.txt','a.','a\u0000b']){
+  await rejects(()=>planAssetPack([{path,blob:new Blob(['x'])}],{budgetBytes:budget}),'unsafe');
+ }
+ const b=new Blob(['x']);
+ await rejects(()=>planAssetPack([{path:'A.txt',blob:b},{path:'a.txt',blob:b}],{budgetBytes:budget}),'duplicate');
+ await rejects(()=>planAssetPack([{path:'a',blob:b},{path:'a/b',blob:b}],{budgetBytes:budget}),'conflict');
+ await rejects(()=>planAssetPack([{path:'a',blob:b}],{budgetBytes:1}),'reservation rejected');
+ const controller=new AbortController();
+ await rejects(()=>planAssetPack(assets(),{budgetBytes:budget,chunkBytes:512,signal:controller.signal,onScan:()=>controller.abort()}),'AbortError');
+});
 window.coreResults=results;
+
 
