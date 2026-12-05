@@ -44,7 +44,7 @@ async function browser(){
  await calibrateBrowserStorage({candidates:['idb']});
  const gpu=await GpuExecutor.open();await gpu.close();void opfsCapabilities();
  const wasm=await WasmExecutor.open(new Uint8Array());await wasm.close();
- const adaptive=await AdaptiveExecutor.calibrate({candidates:[{id:'gpu',executor:gpu}]});await adaptive.close();
+ const adaptive=await AdaptiveExecutor.calibrate({candidates:[{id:'gpu',executor:gpu,maxBytes:262144}]});await adaptive.close();
  // @ts-expect-error: unsupported backend
  browserStoreLocator('typed','wrong');
 }
