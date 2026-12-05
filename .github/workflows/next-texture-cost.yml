@@ -1,0 +1,41 @@
+name: Continuum texture workload and storage cost
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'bench/competitors/native-texture-cost.mjs'
+      - '.github/workflows/next-texture-cost.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  texture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: continuum-next-qualified-private-candidate
+          run-id: 47571188583
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: candidate
+      - run: node --input-type=module -e "import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';if(createHash('sha256').update(readFileSync('candidate/continuum-next.tgz')).digest('hex')!=='ce9a2dff890a6892115769edab81e2a7d535520aff35f362d44c0f123cf046c9')throw Error('candidate checksum mismatch')"
+      - working-directory: bench/competitors
+        run: npm install --offline --ignore-scripts --no-audit --no-fund ../../candidate/continuum-next.tgz
+      - working-directory: bench/competitors
+        run: node native-texture-cost.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: texture-cost-${{ matrix.os }}
+          path: next/results/texture-cost.json
+          if-no-files-found: error
