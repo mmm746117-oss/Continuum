@@ -3,6 +3,7 @@ const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.
 const done=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error??Error('transaction aborted'));t.onerror=()=>{}});
 export class BrowserStore{
  static async open(name,{rawObjects=false}={}){
+  if(typeof rawObjects!=='boolean')throw Error('invalid rawObjects option');
   if(!/^[a-zA-Z0-9._-]{1,80}$/.test(name))throw Error('invalid store name');
   const r=indexedDB.open((rawObjects?'continuum-next-raw-v1-':'continuum-next-v1-')+name,1);
   r.onupgradeneeded=()=>r.result.createObjectStore('kv');
