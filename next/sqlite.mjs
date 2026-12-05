@@ -16,6 +16,10 @@ export class SQLiteStore{
  }
  get(k){const row=this.select.get(k);return row?deserialize(row.v):null}
  async read(k){return this.get(k)}
+ async readMany(keys){
+  if(!Array.isArray(keys)||keys.length>512)throw Error('invalid read batch');
+  this.db.exec('BEGIN');try{const values=new Map([...new Set(keys)].map(k=>[k,this.get(k)]));this.db.exec('COMMIT');return values}catch(e){try{this.db.exec('ROLLBACK')}catch{}throw e}
+ }
  async scanKeys(prefix,after=null,limit=128){
   const r=range(prefix,after,limit);return (r.exclusive?this.scanExclusive:this.scanInclusive).all(r.low,r.high,limit).map(row=>row.k);
  }

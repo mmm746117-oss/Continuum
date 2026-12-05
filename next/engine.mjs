@@ -1,4 +1,5 @@
 import {sameBytes,GC_KEY,requireWritable} from './store.mjs';
+import {makeIndex,outputIndices,pageKey} from './output-index.mjs';
 const MAX_NODES=100000, MAX_BYTES=64*1048576,ID=/^[A-Za-z0-9._-]{1,80}$/,HASH=/^[a-f0-9]{64}$/;
 const enc=new TextEncoder();
 export async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
@@ -71,18 +72,42 @@ export class NextEngine{
    t.put(key,next);return next;
   });
   const entries=[],epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
-  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0;
+  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0,verificationBatches=0,verifiedObjects=0;
   check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
-  async function verifyAt(i){
-   abort(signal);const n=nodes[i],a=await action(n,entries);
-   const e=checkedEntry(await store.read(entryKey(g,i)),n,a);
-   peak=Math.max(peak,reserve(n,nodes));await object(store,e.digest,e.bytes);entries.push(e);
+  // Read metadata in bounded windows, validate each entry in topological order,
+  // then hash every distinct payload in a budgeted window. No trusted-cache shortcut.
+  async function verifyRange(count,expected){
+   const verified=[];
+   for(let offset=0;offset<count;){
+    abort(signal);let end=offset,bytes=0;
+    while(end<count&&end-offset<Math.min(128,concurrency*8)){
+     const r=6*nodes[end].bytes+8192;
+     if(bytes+r>budgetBytes)break;bytes+=r;end++;
+    }
+    check(end>offset,'verification reservation rejected');peak=Math.max(peak,bytes);
+    const keys=Array.from({length:end-offset},(_,j)=>entryKey(g,offset+j));
+    const metadata=await store.readMany(keys),objects=new Map();
+    for(let i=offset;i<end;i++){
+     const n=nodes[i],e=checkedEntry(metadata.get(keys[i-offset]),n,await action(n,verified));
+     if(expected)check(e.digest===expected[i].digest,'frontier changed');
+     if(objects.has(e.digest))check(objects.get(e.digest)===e.bytes,'inconsistent object size');
+     objects.set(e.digest,e.bytes);verified.push(e);
+    }
+    const payloads=await store.readMany([...objects.keys()].map(objectKey));
+    const checks=await Promise.allSettled([...objects].map(async ([d,size])=>{
+     const v=payloads.get(objectKey(d));check(v instanceof Uint8Array&&v.length===size&&await digest(v)===d,'object integrity failure: '+d);
+    }));
+    const failed=checks.find(r=>r.status==='rejected');if(failed)throw failed.reason;
+    verificationBatches++;verifiedObjects+=objects.size;offset=end;
+   }
+   return verified;
   }
-  for(let i=0;i<initial;i++)await verifyAt(i);
+  for(const e of await verifyRange(initial))entries.push(e);
   if(!claimed.pending){
-   const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length&&JSON.stringify(header.outputs)===JSON.stringify(p.outputs),'invalid published header');
+   const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length,'invalid published header');
+   let outputCount=0;for await(const i of outputIndices(store,g,header,hash)){check(i===p.outputs[outputCount++],'published output mismatch')}check(outputCount===p.outputs.length,'published output count');
    const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
-   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,published:false};
+   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,published:false};
   }
   async function evaluate(i){
    abort(signal);const n=nodes[i],a=await action(n,entries);
@@ -136,14 +161,24 @@ export class NextEngine{
   }
   // Strict publication: independently re-read every committed entry and verify its payload.
   // No silent fast-trust path. Full verification remains linear in bytes.
-  for(let i=0;i<nodes.length;i++){abort(signal);const n=nodes[i],e=checkedEntry(await store.read(entryKey(g,i)),n,await action(n,entries));check(e.digest===entries[i].digest,'frontier changed');await object(store,e.digest,e.bytes)}
+  await verifyRange(nodes.length,entries);
+  // Write output pages before the root flip. A crash leaves unreachable pages or
+  // a resumable pending generation; the same plan deterministically rewrites them.
+  const index=await makeIndex(p.outputs,hash);
+  for(let offset=0;offset<index.pages.length;offset+=16){
+   abort(signal);const batch=index.pages.slice(offset,offset+16),keys=batch.map(x=>pageKey(g,x.i));
+   await store.atomic([key,GC_KEY,...keys],t=>{
+    requireWritable(t);fenced(state(t.get(key)),epoch,g,nodes.length);
+    for(let j=0;j<batch.length;j++){const old=t.get(keys[j]);check(old===null||JSON.stringify(old)===JSON.stringify(batch[j].page),'output page mismatch');t.put(keys[j],batch[j].page)}
+   });
+  }
   abort(signal);
   await store.atomic([key,headerKey(g),GC_KEY],t=>{
    requireWritable(t);const s=state(t.get(key));fenced(s,epoch,g,nodes.length);check(t.get(headerKey(g))===null,'generation already published');
-   t.put(headerKey(g),{identity:p.identity,count:nodes.length,outputs:p.outputs});
+   t.put(headerKey(g),{identity:p.identity,count:nodes.length,...index.header});
    t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
   });
-  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,published:true};
+  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,published:true};
  }
  async visitPublished(budgetBytes,visit,signal){
   check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER),'invalid budget');
@@ -155,8 +190,8 @@ export class NextEngine{
   });
   try{
    const g=root.generation,h=await store.read(headerKey(g));
-   check(h?.identity===root.identity&&Array.isArray(h.outputs),'invalid root header');
-   for(const i of h.outputs){
+   check(h?.identity===root.identity,'invalid root header');
+   for await(const i of outputIndices(store,g,h,hash)){
     abort(signal);check(integer(i,0,h.count-1),'invalid output index');
     const e=await store.read(entryKey(g,i));check(e&&HASH.test(e.digest)&&integer(e.bytes,1,MAX_BYTES)&&6*e.bytes+8192<=budgetBytes,'invalid output/reservation');
     await visit(Object.freeze({...e}),await object(store,e.digest,e.bytes));

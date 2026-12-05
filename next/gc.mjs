@@ -1,5 +1,5 @@
 import {GC_KEY} from './store.mjs';
-const phases=['mark-projects','mark-pins','mark-entries','sweep-entries','sweep-headers','sweep-actions','sweep-objects','clear-marks'];
+const phases=['mark-projects','mark-pins','mark-entries','sweep-entries','sweep-headers','sweep-outputs','sweep-actions','sweep-objects','clear-marks'];
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -18,7 +18,7 @@ async function begin(store){
   t.put(GC_KEY,s);return s;
  });
 }
-function prefix(s){return ({'mark-projects':'project:','mark-pins':'pin:','mark-entries':'entry:','sweep-entries':'entry:','sweep-headers':'header:','sweep-actions':'act:','sweep-objects':'obj:','clear-marks':markPrefix(s)})[s.phase]}
+function prefix(s){return ({'mark-projects':'project:','mark-pins':'pin:','mark-entries':'entry:','sweep-entries':'entry:','sweep-headers':'header:','sweep-outputs':'out:','sweep-actions':'act:','sweep-objects':'obj:','clear-marks':markPrefix(s)})[s.phase]}
 async function step(store,s,limit){
  const keys=await store.scanKeys(prefix(s),s.cursor,limit);
  check(keys.length<=limit&&keys.every(k=>typeof k==='string'&&k.startsWith(prefix(s))),'invalid key page');
@@ -48,7 +48,7 @@ async function step(store,s,limit){
  }else if(s.phase==='clear-marks'){deletions=keys}
  else{
   for(const key of keys){
-   const target=s.phase==='sweep-entries'?genTarget(entryGen(key)):s.phase==='sweep-headers'?genTarget(key.slice(7)):key;
+   const target=(s.phase==='sweep-entries'||s.phase==='sweep-outputs')?genTarget(entryGen(key)):s.phase==='sweep-headers'?genTarget(key.slice(7)):key;
    if(s.phase==='sweep-actions'||s.phase==='sweep-objects')check(HASH.test(key.slice(4)),'invalid cache key');
    protectedKeys.push(markKey(s,target));
   }

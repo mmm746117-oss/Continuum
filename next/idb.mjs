@@ -10,6 +10,11 @@ export class BrowserStore{
  }
  constructor(db){this.db=db}
  async read(k){return (await req(this.db.transaction('kv').objectStore('kv').get(k)))??null}
+ async readMany(keys){
+  if(!Array.isArray(keys)||keys.length>512)throw Error('invalid read batch');
+  const t=this.db.transaction('kv'),s=t.objectStore('kv');
+  return new Map(await Promise.all([...new Set(keys)].map(async k=>[k,(await req(s.get(k)))??null])));
+ }
  async scanKeys(prefix,after=null,limit=128){
   const r=range(prefix,after,limit);return req(this.db.transaction('kv').objectStore('kv').getAllKeys(IDBKeyRange.bound(r.low,r.high,r.exclusive,true),limit));
  }
