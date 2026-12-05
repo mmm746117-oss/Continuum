@@ -130,10 +130,12 @@ export class OpfsStore{
    abort();const before=await this.logBytes();let moved=0,bytesCopied=0;
    if(!this.state.job){
     check(!(await this.meta.read(GC_KEY))?.active,'finish logical GC before compaction');
+    check((await this.meta.scanKeys('pin:',null,1)).length===0,'active reader pin; finish export before compaction');
     const target=1-this.state.active;
     await (await this.log(target)).call('reset');
-    await this.saveManifest({format:v2,active:this.state.active,job:{phase:'copy',target,cursor:null}});
+    await this.saveManifest({format:v2,active:this.state.active,job:{phase:'copy',target,cursor:null,initialBytes:before}});
    }
+   const initialBytes=this.state.job.initialBytes;
    while(this.state.job.phase==='copy'&&moved<maxObjects){
     abort();const {target,cursor}=this.state.job,keys=await this.meta.scanKeys('obj:',cursor,Math.min(128,maxObjects-moved));
     if(!keys.length){await this.saveManifest({...this.state,job:{...this.state.job,phase:'cleanup'}});break}
@@ -152,7 +154,7 @@ export class OpfsStore{
     await (await this.log(this.state.active)).call('reset');
     await this.saveManifest({format:v2,active:target,job:null});
    }
-   const after=await this.logBytes();return {done:!this.state.job,moved,bytesCopied,before,after,reclaimedBytes:before-after,compaction:this.state.job};
+   const after=await this.logBytes();return {done:!this.state.job,moved,bytesCopied,before,after,reclaimedBytes:before-after,initialBytes,totalReclaimedBytes:initialBytes-after,compaction:this.state.job};
   });
  }
  async close(){
