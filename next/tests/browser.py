@@ -21,6 +21,6 @@ try:
   rows=page.evaluate('window.results')
   out=root/'next/results'/(f'{engine}'+('-'+suite if suite!='core' else '')+'.json');out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(rows,indent=2))
   print(json.dumps(rows,indent=2))
-  assert len(rows)==({'workers':3,'gc':5,'index':4,'stream':5,'wasm':5,'gpu':4,'product':5,'export':4,'core':10}[suite]) and all(x['pass'] for x in rows),rows
+  assert len(rows)==({'workers':3,'gc':5,'index':4,'stream':5,'wasm':5,'gpu':4,'product':5,'export':5,'core':10}[suite]) and all(x['pass'] for x in rows),rows
   browser.close()
 finally:server.shutdown()

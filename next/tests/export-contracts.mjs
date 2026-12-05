@@ -49,5 +49,30 @@ export async function exportSuite(store){
   }
   check(!sameBytes(new Uint8Array(2),new Uint8Array(3)),'length mismatch');
  });
+ await run('Matched 16 MiB export timing, serial versus bounded batches',async()=>{
+  const count=64,size=256*1024,budgetBytes=32*1048576,nodes=[];
+  function fixture(i){
+   const b=new Uint8Array(size);let seed=(i+1)*1234567;
+   for(let j=0;j<b.length;j++){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;b[j]=seed&255}
+   return b;
+  }
+  for(let i=0;i<count;i++)nodes.push({kind:'source',id:'file-'+i,bytes:size,sha256:await digest(fixture(i)),load(out){out.set(fixture(i))}});
+  const engine=new NextEngine(store,'export-timing');await engine.build({nodes,outputs:nodes.map(x=>x.id)},{budgetBytes,concurrency:4});
+  const timed=async batchSize=>{
+   let i=0;const start=performance.now();
+   const r=await engine.visitPublished(budgetBytes,(e,b)=>{check(e.id==='file-'+i&&e.digest===nodes[i].sha256&&b.length===size,'export receipt mismatch');i++},undefined,{batchSize});
+   check(i===count&&r.peakManagedBytes<=budgetBytes,'export benchmark budget/count');
+   return {ms:performance.now()-start,readBatches:r.readBatches,verifiedObjects:r.verifiedObjects,peakManagedBytes:r.peakManagedBytes};
+  };
+  // Warm both paths, then rotate execution order. All samples verify full payload hashes.
+  await timed(1);await timed(32);
+  const serial=[],batched=[];
+  for(let i=0;i<5;i++)for(const s of i%2?[32,1]:[1,32])(s===1?serial:batched).push(await timed(s));
+  check(serial.every(x=>x.readBatches===128&&x.verifiedObjects===64)&&batched.every(x=>x.readBatches===6&&x.verifiedObjects===64),'read-count regression');
+  let i=0;await engine.visitPublished(budgetBytes,(_,b)=>{check(sameBytes(b,fixture(i++)),'full export oracle')});
+  check(i===count,'full export count');
+  const median=xs=>xs.map(x=>x.ms).sort((a,b)=>a-b)[2];
+  return {inputBytes:count*size,serial,batched,serialMedianMs:median(serial),batchedMedianMs:median(batched),scope:'same pinned generation, full SHA256 verification, warm storage, no external file write; batchSize=1 versus 32; timing non-gating'};
+ });
  return rows;
 }
