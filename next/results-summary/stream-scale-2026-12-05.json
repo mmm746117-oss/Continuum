@@ -1,0 +1,16 @@
+{
+  "run": 47468569098,
+  "commit": "9e41dc27b453a3118624d58ba83e6443f6c35cf9",
+  "pass": true,
+  "inputBytes": 50001,
+  "logicalNodes": 100002,
+  "checkpoint": 4096,
+  "resumedReused": 95906,
+  "repeatReused": 100002,
+  "peakManagedBytes": 262464,
+  "digestIndexBytes": 0,
+  "dbBytes": 22319104,
+  "elapsedMs": 42879.967075,
+  "sha256": "a5d2974bd4a5505d36db94f845ae7f742003ef1103af3352d228d2c3130022db",
+  "scope": "Native SQLite metadata stress with repetitive one-byte chunks, cooperative managed buffer estimate; not total RAM, arbitrary DAG or large-file throughput"
+}

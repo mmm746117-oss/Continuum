@@ -1,0 +1,42 @@
+name: Continuum Next Rust WASM qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/rust-kernels/**'
+      - 'next/wasm-executor.mjs'
+      - 'next/execution-policy.mjs'
+      - 'next/tests/wasm*'
+      - '.github/workflows/next-wasm.yml'
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo test --manifest-path next/rust-kernels/Cargo.toml
+      - run: RUSTFLAGS='-C target-feature=+simd128' cargo build --manifest-path next/rust-kernels/Cargo.toml --release --target wasm32-unknown-unknown
+      - run: node next/tests/wasm-native.mjs
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium firefox webkit
+      - run: NEXT_WASM=1 NEXT_BROWSER=chromium python next/tests/browser.py
+      - run: NEXT_WASM=1 NEXT_BROWSER=firefox python next/tests/browser.py
+      - run: NEXT_WASM=1 NEXT_BROWSER=webkit python next/tests/browser.py
+      - run: sha256sum next/rust-kernels/target/wasm32-unknown-unknown/release/continuum_kernels.wasm > next/results/WASM-SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-rust-wasm-evidence
+          path: |
+            next/rust-kernels/target/wasm32-unknown-unknown/release/continuum_kernels.wasm
+            next/results/*wasm*.json
+            next/results/WASM-SHA256SUMS

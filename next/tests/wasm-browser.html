@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore} from '../browser-sdk.mjs';import {wasmSuite} from './wasm-contracts.mjs';
+let store;try{const response=await fetch('../rust-kernels/target/wasm32-unknown-unknown/release/continuum_kernels.wasm');if(!response.ok)throw Error('missing compiled WASM');store=await BrowserStore.open('wasm-'+crypto.randomUUID());window.results=await wasmSuite(await response.arrayBuffer(),store)}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{store?.close()}
+</script>
