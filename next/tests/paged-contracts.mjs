@@ -64,5 +64,30 @@ export async function pagedSuite(store){
   try{await reject(()=>e.buildPaged(q,opts),/object integrity failure/)}finally{await store.atomic([k],t=>t.put(k,b))}
   check(!(await e.buildPaged(q,opts)).published);
  });
+ await run('Parallel ready windows atomically commit duplicate objects and actions',async()=>{
+  const value=Uint8Array.of(3),sha256=await digest(value),parallel={budgetBytes:256*1024,concurrency:4};
+  const src=()=>({kind:'source',bytes:1,sha256,load(out){out.set(value)}});
+  const task=()=>({kind:'compute',bytes:1,deps:[0,1],operator:'parallel.add',version:'1',config:'{}',async compute([a,b],out){out[0]=a[0]+b[0]}});
+  const p={count:4,outputCount:2,output:i=>i+2,node:i=>i<2?src():task()};
+  const g=new PagedGraphEngine(store,'paged-parallel'),cuts=[];
+  const r=await g.buildPaged(p,{...parallel,onProgress:x=>cuts.push(x.committed)});
+  check(r.batches===2&&r.maxConcurrent===2&&cuts.join()==='2,4'&&r.peakManagedBytes<=parallel.budgetBytes,JSON.stringify(r));
+  let n=0;await g.visitPublished(parallel.budgetBytes,(_,b)=>{check(b[0]===6);b[0]=99;n++});check(n===2);
+  const warm=await g.buildPaged(p,{...parallel,concurrency:1});check(warm.identity===r.identity&&warm.generation===r.generation&&warm.verifiedObjects===4&&!warm.published);
+  return {metrics:r,cuts};
+ });
+ await run('Failed parallel callbacks drain and leave frontier unchanged',async()=>{
+  const value=Uint8Array.of(91),sha256=await digest(value),g=new PagedGraphEngine(store,'paged-drain');
+  let started=0,finished=0;
+  const p={count:2,outputCount:1,output:()=>1,node:i=>({kind:'source',bytes:1,sha256,async load(out){
+   started++;if(i===0)throw Error('injected parallel failure');
+   await new Promise(r=>setTimeout(r,10));out.set(value);finished++;
+  }})};
+  await reject(()=>g.buildPaged(p,{budgetBytes:256*1024,concurrency:2}),/injected parallel failure/);
+  check(started===2&&finished===1,'callbacks not drained');
+  const s=await g.inspect();check(s.pending.committed===0&&s.root===null,'partial batch committed');
+  const repaired={...p,node:()=>({kind:'source',bytes:1,sha256,load(out){out.set(value)}})};
+  const r=await g.buildPaged(repaired,{budgetBytes:256*1024,concurrency:2});check(r.published&&r.initial===0&&r.maxConcurrent===2);
+ });
  return rows;
 }
