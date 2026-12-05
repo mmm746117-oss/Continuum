@@ -1,0 +1,86 @@
+{
+  "scope": "User-reported physical iPad Safari Core Studio smoke; same-page worker termination, not OS app death",
+  "source": {
+    "filename": "continuum-core-selftest.json",
+    "bytes": 1827,
+    "sha256": "4bcd2fb54e96e8a1dd6c2ed11375e5e30e07c85540242f4e586b3f9ec51b6dca"
+  },
+  "deployedCommit": "f3c24229294abd759961491ae79adade513662f2",
+  "pagesRun": 47463642387,
+  "format": "continuum-core-studio-selftest-v1",
+  "status": "passed",
+  "cases": [
+    {
+      "label": "Fresh publication",
+      "pass": true,
+      "result": {
+        "initial": 0,
+        "total": 7,
+        "staged": 7,
+        "computed": 0,
+        "reused": 0,
+        "peakManagedBytes": 8196,
+        "published": true,
+        "identity": "27d47bca065453cca96a7305f25425b8d410e524ba989a1bc27cca582175d1d7"
+      },
+      "receipt": {
+        "bytes": 1252,
+        "sha256": "15c05f62c98992ae60e235cbf1052edea9515975e2134a17daeffb338a132358"
+      }
+    },
+    {
+      "label": "Identical repeat",
+      "pass": true,
+      "result": {
+        "initial": 7,
+        "total": 7,
+        "staged": 0,
+        "computed": 0,
+        "reused": 7,
+        "peakManagedBytes": 7171,
+        "published": false,
+        "identity": "27d47bca065453cca96a7305f25425b8d410e524ba989a1bc27cca582175d1d7"
+      }
+    },
+    {
+      "label": "Terminate worker after committed checkpoint",
+      "pass": true,
+      "committed": 4
+    },
+    {
+      "label": "Resume edited artifact",
+      "pass": true,
+      "result": {
+        "initial": 4,
+        "total": 7,
+        "staged": 2,
+        "computed": 0,
+        "reused": 1,
+        "peakManagedBytes": 7171,
+        "published": true,
+        "identity": "b6b6bd9a29d8ac3841391e37e50edac3ff97709c192b13acbe61c54f09a64772"
+      },
+      "receipt": {
+        "bytes": 1255,
+        "sha256": "fc25ff4e20656513ed88cf89b3b8f4c56fe324c3c5843025a751d21015433439"
+      }
+    },
+    {
+      "label": "Cleanup and verify final publication",
+      "pass": true,
+      "deleted": 4
+    }
+  ],
+  "cleanup": {
+    "blockedEvents": 0
+  },
+  "cleaned": true,
+  "elapsedMs": 582,
+  "finishedAt": "2026-12-05T01:53:56.795Z",
+  "verification": "Read exact uploaded JSON and checked counts, identities, terminal state, cleanup. Independently constructed stored ZIPs with Python zipfile and normalized UTF-8 flags/external attributes to the documented deterministic ZIP layout; both byte counts and SHA-256 digests matched report. No actual device archive bytes supplied.",
+  "limitations": [
+    "Host and deployed revision inferred from user's test context and deployment chronology, not embedded or independently attested in report",
+    "Small fixture; no physical 512 MiB run, OS process death, standalone WK host, quota/power-loss qualification",
+    "Declared buffer reservations exclude runtime, Blob backing, metadata and other external memory"
+  ]
+}

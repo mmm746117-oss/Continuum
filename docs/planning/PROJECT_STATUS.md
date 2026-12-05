@@ -158,3 +158,6 @@ Added versioned private alpha.2 packaging, SHA-256 checksum and source-commit me
 
 ## Studio report finalization race
 Cross-browser run 47463117104 failed in both Firefox and WebKit with KeyError: cleaned after passing Core API and ZIP oracle. Root cause: previous cleanup patch introduced a longer asynchronous interval after terminal status was set; harness read the report during that interval. Publish terminal status only after deletion settles, return a report snapshot, verify complete terminal fields and exported JSON equality. Keep real deletion success requirement and bounded timeout. Chromium 47463117101 and Pages 47463117120 passed. New CI and deployment pending.
+
+## Local alpha complete
+Final CI and Pages succeeded (47463642346, 47463642280, 47463642387, 47463642299). Physical Studio report verified 5/5, 582 ms, matching independently reconstructed ZIP receipts, checkpoint4, all seven reused on identical repeat, four reclaimed, database deleted. See `ALPHA_COMPLETE.md` and `bench/results/ipad-core-selftest-2026-12-05.json`. Package artifact 15908637010. Local experimental alpha.2 complete. No more repetitive tests or speculative features; actual app integration/public licensing separate. Original M0 HOLD unchanged.
