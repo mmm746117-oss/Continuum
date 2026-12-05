@@ -34,6 +34,19 @@ try{
  assert.equal(visited,p.outputCount);
  const warm=await e.buildPaged(p,{budgetBytes});assert(!warm.published&&warm.reused===count&&warm.verifiedObjects===count);
  rows.push({label:'Disk-backed indexed DAG with nonlocal dependency lookups and reopen recovery',pass:true,descriptorBytes:count*recordBytes,metrics:r,warm});
+ store.close();store=await SQLiteStore.open(path,{nativeMetadataHash:true});e=new PagedGraphEngine(store,'disk-paged');
+ const native=await e.buildPaged(p,{budgetBytes});
+ assert.equal(native.identity,warm.identity);assert.equal(native.generation,warm.generation);assert.equal(native.verifiedObjects,count);
+ assert(native.nativeMetadataHashes>count&&warm.nativeMetadataHashes===0&&!native.published);
+ const fresh=new PagedGraphEngine(store,'disk-native-hash');const cold=await fresh.buildPaged(p,{budgetBytes});
+ assert(cold.published&&cold.identity===warm.identity&&cold.nativeMetadataHashes>count);
+ store.close();store=await SQLiteStore.open(path);const reopened=new PagedGraphEngine(store,'disk-native-hash');
+ const back=await reopened.buildPaged(p,{budgetBytes});assert.equal(back.identity,cold.identity);assert.equal(back.generation,cold.generation);assert.equal(back.nativeMetadataHashes,0);
+ let seen=0;await reopened.visitPublished(budgetBytes,()=>seen++);assert.equal(seen,p.outputCount);
+ const invalid={read:k=>store.read(k),readMany:k=>store.readMany(k),atomic:(...a)=>store.atomic(...a),hashMetadata:()=>123};
+ await assert.rejects(()=>new PagedGraphEngine(invalid,'invalid-native-hash').buildPaged(p,{budgetBytes}),/invalid native metadata hash/);
+ assert.equal((await new PagedGraphEngine(store,'invalid-native-hash').inspect()).epoch,0);
+ rows.push({label:'Native metadata SHA256 cross-mode cold and warm identity, strict hash validation',pass:true,native,cold,back});
 }catch(e){rows.push({label:'Native paged graph',pass:false,error:String(e),stack:e.stack})}
 finally{await handle?.close();store?.close();await rm(dir,{recursive:true,force:true})}
-await mkdir('next/results',{recursive:true});await writeFile('next/results/native-paged.json',JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));assert.equal(rows.length,8);assert(rows.every(r=>r.pass));
+await mkdir('next/results',{recursive:true});await writeFile('next/results/native-paged.json',JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));assert.equal(rows.length,9);assert(rows.every(r=>r.pass));
