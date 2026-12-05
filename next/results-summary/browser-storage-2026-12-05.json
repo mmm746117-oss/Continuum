@@ -1,0 +1,66 @@
+{
+  "blob": {
+    "run": 47530049642,
+    "bytes": 33554432,
+    "trials": 5,
+    "chromium": {
+      "idb": {
+        "coldMs": 2447.4,
+        "warmMs": 846.6,
+        "exportMs": 425
+      },
+      "blob": {
+        "coldMs": 2489.5,
+        "warmMs": 810.9,
+        "exportMs": 408.4
+      }
+    },
+    "firefox": {
+      "idb": {
+        "coldMs": 1416,
+        "warmMs": 229,
+        "exportMs": 110
+      },
+      "blob": {
+        "coldMs": 911,
+        "warmMs": 126,
+        "exportMs": 74
+      }
+    },
+    "webkit": "pending at recording"
+  },
+  "opfs": {
+    "run": 47530049499,
+    "chromium": {
+      "idb": {
+        "coldMs": 2502,
+        "warmMs": 853.4,
+        "exportMs": 426
+      },
+      "opfs": {
+        "coldMs": 2816.1,
+        "warmMs": 892.4,
+        "exportMs": 443.5
+      }
+    },
+    "firefox": {
+      "idb": {
+        "coldMs": 1143,
+        "warmMs": 222,
+        "exportMs": 113
+      },
+      "opfs": {
+        "coldMs": 539,
+        "warmMs": 96,
+        "exportMs": 48
+      }
+    },
+    "webkit": {
+      "status": "unsupported-opfs",
+      "webLocks": true,
+      "directory": false,
+      "compatibility": "IDB contract passed"
+    }
+  },
+  "scope": "Within-run paired strict warm/verified export medians, independent output oracle, cold single sample; do not compare Blob vs OPFS across separate jobs."
+}

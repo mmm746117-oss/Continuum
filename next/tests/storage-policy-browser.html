@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {browserStoreLocator,openBrowserStore,recommendStorage,calibrateBrowserStorage,NextEngine,planChunks} from '../browser-sdk.mjs';
+const check=(v,m='assertion failed')=>{if(!v)throw Error(m)};
+const rows=[],run=async(label,fn)=>{try{rows.push({label,pass:true,...await fn()})}catch(e){rows.push({label,pass:false,error:String(e),stack:e.stack})}};
+try{
+ await run('Policy rejects near ties and unqualified candidates',async()=>{
+  const base={backend:'idb',status:'qualified',warmMedianMs:100,exportMedianMs:50};
+  const near={backend:'blob',status:'qualified',warmMedianMs:90,exportMedianMs:45};
+  check(recommendStorage([base,near]).backend==='idb');
+  const fast={...near,warmMedianMs:50,exportMedianMs:20};
+  check(recommendStorage([base,fast]).backend==='blob');
+  check(recommendStorage([base,{...fast,status:'failed'}]).backend==='idb');
+  check(recommendStorage([{...base,warmMedianMs:0,exportMedianMs:0},fast]).backend==='idb');
+ });
+ await run('Persisted explicit locator retains original backend and generation',async()=>{
+  const name='locator-'+crypto.randomUUID(),locator=browserStoreLocator(name,'idb'),p=await planChunks(new Blob([new Uint8Array(4096).fill(73)]),{chunkBytes:1024});
+  let store=await openBrowserStore(locator);let cold;
+  try{cold=await new NextEngine(store,'fixture').build(p)}finally{store.close()}
+  const restored=JSON.parse(JSON.stringify(locator));store=await openBrowserStore(restored);
+  try{
+   const warm=await new NextEngine(store,'fixture').build(p);check(!warm.published&&warm.generation===cold.generation);
+   check(restored.backend==='idb');
+  }finally{store.close()}
+  const other=await openBrowserStore(browserStoreLocator(name,'blob'));
+  try{check((await new NextEngine(other,'fixture').inspect()).root===null,'namespace mixed')}finally{other.close()}
+ });
+ await run('Actual calibration compares supported backends and cleans temporary stores',async()=>{
+  const report=await calibrateBrowserStorage({chunkBytes:256*1024,chunks:16,trials:3});
+  check(report.cleanupFailures.length===0,JSON.stringify(report.cleanupFailures));check(report.rows.length===3);
+  check(report.rows.find(r=>r.backend==='idb').status==='qualified');
+  const selected=report.rows.find(r=>r.backend===report.recommendation.backend);check(selected.status==='qualified'&&selected.samples.length===3);
+  if(typeof indexedDB.databases==='function'){const names=await indexedDB.databases();check(!names.some(x=>x.name?.includes('cal-v1-')),'temporary database leaked')}
+  return {report};
+ });
+ await run('Preflight cancellation does not create stores',async()=>{
+  const c=new AbortController();c.abort();let rejected=false;
+  try{await calibrateBrowserStorage({signal:c.signal})}catch(e){rejected=e.name==='AbortError'}
+  check(rejected);
+ });
+ window.result={pass:rows.length===4&&rows.every(x=>x.pass),rows,done:true};
+}catch(e){window.result={pass:false,error:String(e),stack:e.stack,rows,done:true}}
+</script>
