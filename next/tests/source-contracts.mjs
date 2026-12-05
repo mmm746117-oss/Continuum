@@ -34,5 +34,27 @@ export async function sourceSuite(store){
   const c=new AbortController();c.abort();await reject(()=>e.buildStream(source,{...opts,signal:c.signal}),/AbortError/);
   check((await e.buildStream(source,opts)).sourceScanReused);
  });
+ await run('Paired strict warm timings with and without source scan reuse',async()=>{
+  const size=8*1048576,chunkBytes=256*1024,budgetBytes=32*1048576,parts=[];
+  for(let i=0;i<size/chunkBytes;i++){
+   const b=new Uint8Array(chunkBytes);let x=(i+1)*1234567;
+   for(let j=0;j<b.length;j++){x^=x<<13;x^=x>>>17;x^=x<<5;b[j]=x&255}
+   parts.push(b);
+  }
+  const immutable=createImmutableSource(parts),engine=new StreamEngine(store,'snapshot-timing'),opts={chunkBytes,budgetBytes,concurrency:4};
+  const cold=await engine.buildStream(immutable,{...opts,reuseSourceScan:true});check(cold.published);
+  const samples=[];
+  async function timed(reuseSourceScan,trial){
+   const start=performance.now(),r=await engine.buildStream(immutable,{...opts,reuseSourceScan}),wallMs=performance.now()-start;
+   check(r.generation===cold.generation&&!r.published&&r.computed===0&&r.reused===64&&r.verifiedObjects===64);
+   check(r.scannedBytes===(reuseSourceScan?0:size)&&r.sourceScanReused===reuseSourceScan&&r.peakManagedBytes<=budgetBytes);
+   if(trial>=0)samples.push({trial,reuseSourceScan,wallMs,scanMs:r.scanMs,buildMs:r.buildMs,scannedBytes:r.scannedBytes,verifiedObjects:r.verifiedObjects});
+  }
+  await timed(false,-1);await timed(true,-1);
+  for(let trial=0;trial<5;trial++)for(const reuse of trial%2?[true,false]:[false,true])await timed(reuse,trial);
+  let i=0;await engine.visitPublished(budgetBytes,(_,b)=>{check(b.length===parts[i].length&&b.every((x,j)=>x===(parts[i][j]^165)),'output oracle');i++});check(i===parts.length);
+  const median=(reuse,key)=>samples.filter(x=>x.reuseSourceScan===reuse).map(x=>x[key]).sort((a,b)=>a-b)[2];
+  return {inputBytes:size,trials:5,samples,fullScanMedianMs:median(false,'wallMs'),reusedScanMedianMs:median(true,'wallMs'),fullScanPhaseMedianMs:median(false,'scanMs'),reusedScanPhaseMedianMs:median(true,'scanMs'),scope:'same owned snapshot and publication, full strict verification in both arms; excludes snapshot creation and external export; timing not gating'};
+ });
  return rows;
 }
