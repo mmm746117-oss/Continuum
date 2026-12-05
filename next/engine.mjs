@@ -1,0 +1,160 @@
+import {sameBytes} from './store.mjs';
+const MAX_NODES=100000, MAX_BYTES=64*1048576,ID=/^[A-Za-z0-9._-]{1,80}$/,HASH=/^[a-f0-9]{64}$/;
+const enc=new TextEncoder();
+export async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
+const hash=v=>digest(enc.encode(JSON.stringify(v)));
+const abort=s=>{if(s?.aborted)throw new DOMException('cancelled','AbortError')};
+const check=(v,m)=>{if(!v)throw Error(m)};
+const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+const ident=s=>typeof s==='string'&&ID.test(s);
+const field=s=>typeof s==='string'&&s.length>0&&s.length<=1024;
+const objectKey=d=>'obj:'+d, actionKey=d=>'act:'+d, entryKey=(g,i)=>'entry:'+g+':'+i, headerKey=g=>'header:'+g;
+const blank=()=>({format:'next-v1',epoch:0,root:null,pending:null});
+function state(s){s??=blank();check(s.format==='next-v1'&&Number.isSafeInteger(s.epoch)&&s.epoch>=0,'invalid state');return s}
+function fenced(s,epoch,g,committed){check(s.epoch===epoch&&s.pending?.generation===g&&s.pending?.committed===committed,'stale writer')}
+async function prepare(plan){
+ check(Array.isArray(plan?.nodes)&&integer(plan.nodes.length,1,MAX_NODES),'invalid nodes');
+ check(Array.isArray(plan.outputs)&&integer(plan.outputs.length,1,MAX_NODES)&&new Set(plan.outputs).size===plan.outputs.length,'invalid outputs');
+ const seen=new Map(),nodes=[];
+ for(const n of plan.nodes){
+  check(ident(n?.id)&&!seen.has(n.id)&&integer(n.bytes,1,MAX_BYTES),'invalid node');
+  let x;
+  if(n.kind==='source'){
+   check(HASH.test(n.sha256)&&typeof n.load==='function','invalid source');
+   x={kind:n.kind,id:n.id,bytes:n.bytes,sha256:n.sha256,load:n.load,deps:[],scratch:0};
+  }else{
+   check(n.kind==='compute'&&field(n.operator)&&field(n.version)&&field(n.config)&&typeof n.compute==='function','invalid compute');
+   check(Array.isArray(n.deps)&&n.deps.length<=64&&new Set(n.deps).size===n.deps.length&&n.deps.every(d=>seen.has(d)),'invalid/topologically unordered dependencies');
+   check(integer(n.scratchBytes??0,0,MAX_BYTES),'invalid scratch');
+   x={kind:n.kind,id:n.id,bytes:n.bytes,operator:n.operator,version:n.version,config:n.config,compute:n.compute,deps:n.deps.map(d=>seen.get(d)),scratch:n.scratchBytes??0};
+  }
+  seen.set(n.id,nodes.length);nodes.push(x);
+ }
+ check(plan.outputs.every(id=>seen.has(id)),'missing output');
+ const outputs=plan.outputs.map(id=>seen.get(id));
+ const identity=await hash(['next-plan-v1',nodes.map(n=>n.kind==='source'?[n.id,n.kind,n.bytes,n.sha256]:[n.id,n.kind,n.bytes,n.operator,n.version,n.config,n.deps,n.scratch]),outputs]);
+ return {nodes,outputs,identity};
+}
+async function action(n,entries){
+ return n.kind==='source'?null:hash(['next-action-v1',n.operator,n.version,n.config,n.bytes,n.deps.map(i=>[entries[i].digest,entries[i].bytes])]);
+}
+function reserve(n,nodes){return 6*(n.bytes+n.deps.reduce((s,i)=>s+nodes[i].bytes,0))+n.scratch+8192}
+function checkedEntry(e,n,a){
+ check(e&&e.id===n.id&&e.bytes===n.bytes&&HASH.test(e.digest)&&e.action===a&&(n.kind!=='source'||e.digest===n.sha256),'entry identity mismatch: '+n.id);return e;
+}
+async function object(store,d,bytes){
+ const v=await store.read(objectKey(d));
+ check(v instanceof Uint8Array&&v.length===bytes&&await digest(v)===d,'object integrity failure: '+d);
+ return v;
+}
+export class NextEngine{
+ constructor(store,project){check(ident(project),'invalid project');this.store=store;this.key='project:'+project;this.busy=false}
+ async inspect(){return state(await this.store.read(this.key))}
+ async discardPending(identity){
+  check(!this.busy,'engine busy');
+  return this.store.atomic([this.key],t=>{const s=state(t.get(this.key));if(s.pending?.identity!==identity)return false;check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');t.put(this.key,{...s,epoch:s.epoch+1,pending:null});return true});
+ }
+ async build(plan,{budgetBytes=32*1048576,concurrency=4,signal,onProgress}={}){
+  check(!this.busy,'engine busy');this.busy=true;
+  try{return await this._build(plan,{budgetBytes,concurrency,signal,onProgress})}finally{this.busy=false}
+ }
+ async _build(plan,{budgetBytes,concurrency,signal,onProgress}){
+  check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(concurrency,1,16),'invalid scheduler limits');
+  const p=await prepare(plan),store=this.store,key=this.key,nodes=p.nodes;
+  // Preflight every reservation before creating a durable frontier.
+  for(const n of nodes)check(reserve(n,nodes)<=budgetBytes,'managed reservation rejected: '+n.id);
+  abort(signal);
+  const claimed=await store.atomic([key],t=>{
+   const s=state(t.get(key));check(!s.pending||s.pending.identity===p.identity,'different pending plan; discard explicitly');
+   check(s.epoch<Number.MAX_SAFE_INTEGER,'epoch exhausted');
+   const next={...s,epoch:s.epoch+1,pending:s.pending??(s.root?.identity===p.identity?null:{identity:p.identity,generation:crypto.randomUUID(),committed:0})};
+   t.put(key,next);return next;
+  });
+  const entries=[],epoch=claimed.epoch,g=claimed.pending?.generation??claimed.root?.generation;
+  const initial=claimed.pending?.committed??nodes.length;let staged=0,computed=0,reused=0,peak=0,maxConcurrent=0,batches=0;
+  check(typeof g==='string'&&integer(initial,0,nodes.length),'invalid frontier');
+  async function verifyAt(i){
+   abort(signal);const n=nodes[i],a=await action(n,entries);
+   const e=checkedEntry(await store.read(entryKey(g,i)),n,a);
+   peak=Math.max(peak,reserve(n,nodes));await object(store,e.digest,e.bytes);entries.push(e);
+  }
+  for(let i=0;i<initial;i++)await verifyAt(i);
+  if(!claimed.pending){
+   const header=await store.read(headerKey(g));check(header?.identity===p.identity&&header.count===nodes.length&&JSON.stringify(header.outputs)===JSON.stringify(p.outputs),'invalid published header');
+   const live=await this.inspect();check(live.epoch===epoch&&live.root?.generation===g&&!live.pending,'stale root');
+   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused:nodes.length,peakManagedBytes:peak,maxConcurrent,batches,published:false};
+  }
+  async function evaluate(i){
+   abort(signal);const n=nodes[i],a=await action(n,entries);
+   if(n.kind==='source'){
+    const old=await store.read(objectKey(n.sha256));
+    if(old!==null){check(old instanceof Uint8Array&&old.length===n.bytes&&await digest(old)===n.sha256,'source object corrupt');return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:null,kind:'reuse'}}
+    const out=new Uint8Array(n.bytes);await n.load(out,signal);abort(signal);check(out.length===n.bytes&&await digest(out)===n.sha256,'source digest mismatch');
+    return {entry:{id:n.id,bytes:n.bytes,digest:n.sha256,action:null},value:out,kind:'source'};
+   }
+   const cached=await store.read(actionKey(a));
+   if(cached!==null){check(cached.bytes===n.bytes&&HASH.test(cached.digest),'invalid action cache');await object(store,cached.digest,n.bytes);return {entry:{id:n.id,bytes:n.bytes,digest:cached.digest,action:a},value:null,kind:'reuse'}}
+   const inputs=[];for(const dep of n.deps){const e=entries[dep];inputs.push(await object(store,e.digest,e.bytes))}
+   const out=new Uint8Array(n.bytes);await n.compute(inputs,out,signal);abort(signal);check(out.length===n.bytes,'invalid output length');
+   return {entry:{id:n.id,bytes:n.bytes,digest:await digest(out),action:a},value:out,kind:'compute'};
+  }
+  for(let i=initial;i<nodes.length;){
+   abort(signal);
+   // A contiguous topological ready window. No dependency within a batch.
+   const batch=[];let reserved=0;
+   for(let j=i;j<nodes.length&&batch.length<concurrency;j++){
+    const n=nodes[j],r=reserve(n,nodes);
+    if(n.deps.some(d=>d>=i)||reserved+r>budgetBytes)break;
+    batch.push(j);reserved+=r;
+   }
+   check(batch.length>0,'scheduler deadlock');peak=Math.max(peak,reserved);maxConcurrent=Math.max(maxConcurrent,batch.length);
+   // Wait for every callback to settle even if one fails; no background work leaks.
+   const results=await Promise.allSettled(batch.map(evaluate));
+   const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
+   const work=results.map(r=>r.value);abort(signal);
+   const keys=[key];
+   for(let j=0;j<work.length;j++){const e=work[j].entry;keys.push(entryKey(g,i+j),objectKey(e.digest));if(e.action)keys.push(actionKey(e.action))}
+   await store.atomic(keys,t=>{
+    const s=state(t.get(key));fenced(s,epoch,g,i);
+    // Within-transaction overlays allow duplicate objects/actions in one batch.
+    const objects=new Map(),actions=new Map();
+    for(let j=0;j<work.length;j++){
+     const {entry:e,value}=work[j],ok=objectKey(e.digest),prior=objects.has(ok)?objects.get(ok):t.get(ok);
+     if(prior!==null){check(prior instanceof Uint8Array&&prior.length===e.bytes,'invalid existing object');if(value!==null)check(sameBytes(prior,value),'object collision or corruption')}
+     else {check(value instanceof Uint8Array,'cached object disappeared');t.put(ok,value);objects.set(ok,value)}
+     if(e.action){const ak=actionKey(e.action),old=actions.has(ak)?actions.get(ak):t.get(ak);
+      if(old!==null)check(old.digest===e.digest&&old.bytes===e.bytes,'non-deterministic action result');
+      else {const v={digest:e.digest,bytes:e.bytes};t.put(ak,v);actions.set(ak,v)}
+     }
+     const ek=entryKey(g,i+j);check(t.get(ek)===null,'frontier already exists');t.put(ek,e);
+    }
+    t.put(key,{...s,pending:{...s.pending,committed:i+work.length}});
+   });
+   for(const w of work){entries.push(w.entry);if(w.kind==='source')staged++;else if(w.kind==='compute')computed++;else reused++}
+   i+=work.length;batches++;
+   await onProgress?.({committed:i,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches});
+  }
+  // Strict publication: independently re-read every committed entry and verify its payload.
+  // No silent fast-trust path. Full verification remains linear in bytes.
+  for(let i=0;i<nodes.length;i++){abort(signal);const n=nodes[i],e=checkedEntry(await store.read(entryKey(g,i)),n,await action(n,entries));check(e.digest===entries[i].digest,'frontier changed');await object(store,e.digest,e.bytes)}
+  abort(signal);
+  await store.atomic([key,headerKey(g)],t=>{
+   const s=state(t.get(key));fenced(s,epoch,g,nodes.length);check(t.get(headerKey(g))===null,'generation already published');
+   t.put(headerKey(g),{identity:p.identity,count:nodes.length,outputs:p.outputs});
+   t.put(key,{...s,root:{identity:p.identity,generation:g},pending:null});
+  });
+  return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,published:true};
+ }
+ async visitPublished(budgetBytes,visit,signal){
+  check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER),'invalid budget');
+  const s=await this.inspect();check(s.root,'no publication');const g=s.root.generation,h=await this.store.read(headerKey(g));
+  check(h?.identity===s.root.identity&&Array.isArray(h.outputs),'invalid root header');
+  // All historical generations are retained; no concurrent GC yet.
+  for(const i of h.outputs){
+   abort(signal);check(integer(i,0,h.count-1),'invalid output index');
+   const e=await this.store.read(entryKey(g,i));check(e&&HASH.test(e.digest)&&integer(e.bytes,1,MAX_BYTES)&&6*e.bytes+8192<=budgetBytes,'invalid output/reservation');
+   await visit(Object.freeze({...e}),await object(this.store,e.digest,e.bytes));
+  }
+  return {identity:h.identity,generation:g};
+ }
+}

@@ -1,0 +1,30 @@
+# Continuum Next — isolated foundation
+
+This branch preserves the completed browser alpha on main. Next is a **new experimental storage format**, not a compatible upgrade. No public release or license change.
+
+Modules:
+- `engine.mjs`: pure deterministic binary DAG, source digest validation, actual-output-based action keys, historical/cross-project CAS within a trusted store, bounded concurrent async ready windows, atomic batch checkpoints, constant-size frontier/root state, per-node indexed records, strict payload verification and immutable publication.
+- `idb.mjs`: strict IndexedDB backend.
+- `sqlite.mjs`: native Node.js SQLite backend (Node 22.13+; built-in node:sqlite may warn experimental), WAL + FULL synchronous. File durability is not a power-loss certification.
+- `store.mjs`: shared declared-key synchronous atomic transaction contract.
+
+Example:
+```js
+import {NextEngine,digest} from './engine.mjs';
+import {SQLiteStore} from './sqlite.mjs';
+const store=await SQLiteStore.open('cache.sqlite');
+try{
+ const source=new Uint8Array([1,2,3]);
+ const engine=new NextEngine(store,'example');
+ const plan={nodes:[
+  {kind:'source',id:'input',bytes:3,sha256:await digest(source),load(out){out.set(source)}},
+  {kind:'compute',id:'output',bytes:3,operator:'xor',version:'1',config:'1',deps:['input'],compute([x],out){for(let i=0;i<x.length;i++)out[i]=x[i]^1}}
+ ],outputs:['output']};
+ console.log(await engine.build(plan,{budgetBytes:8*1048576,concurrency:4}));
+ await engine.visitPublished(8*1048576,(entry,bytes)=>console.log(entry.id,bytes));
+}finally{store.close()}
+```
+
+Browser: replace SQLiteStore with BrowserStore.open('trusted-cache') from idb.mjs. Use secure context. Close store after operations. Reconstruct identical plan and callbacks to resume; discard a different pending plan explicitly. Source bytes must match declared hashes; operator versions/config must encode every relevant environmental input. Callbacks are trusted, deterministic, read-only inputs, fill preallocated output, declare scratch and do not retain buffers. Actual output hashes drive downstream cache reuse even when an upstream input changes.
+
+Current boundaries: 100,000 node validation cap (not a measured scale guarantee); whole graph and output index resident, metadata not part of cooperative buffer budget; ready window only, async overlap not multicore compute, maximum 16 tasks and batch is the recovery unit; one build per engine instance, budget applies to one build not multiple independent engines. Strict verification remains linear in bytes. No GC yet: immutable historical generations and CAS objects retained, including abandoned work. Use a separate trusted store per security domain. No untrusted remote cache, no migration, no native Rust/GPU/distributed support yet. Avoid opening v1 alpha data with Next. Storage backend format is not shared on disk across platforms. No superiority claim before equivalent benchmarks.
