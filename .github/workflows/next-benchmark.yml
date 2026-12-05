@@ -1,0 +1,30 @@
+name: Continuum Next matched performance
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/tests/benchmark*'
+      - '.github/workflows/next-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build:core
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - run: python next/tests/benchmark.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-matched-benchmark
+          path: next/results/benchmark.json
