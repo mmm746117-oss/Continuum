@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore,browserPool} from '../browser-sdk.mjs';import {streamSuite} from './stream-contracts.mjs';
+let store,pool;try{store=await BrowserStore.open('stream-'+crypto.randomUUID());pool=browserPool(4);const rows=await streamSuite(store,pool);await pool.close();store.close();window.results=rows}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{await pool?.close();store?.close()}
+</script>

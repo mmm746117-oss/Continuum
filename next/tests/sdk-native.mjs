@@ -61,6 +61,10 @@ try{
    assert(!(await readdir(dir)).some(n=>n.includes('.continuum-')&&n.endsWith('.tmp')));
   }finally{store.close()}
  });
+ await run('Packed CLI out-of-core transform',async()=>{
+  const out=join(dir,'stream.bin');const r=JSON.parse(success(cli('transform','--db',db,'--project','stream-cli','--input',input,'--output',out,'--stream','--chunk-kib','64','--budget-mib','8','--workers','4')));
+  assert.equal(r.build.mode,'stream-v1');assert.equal(r.build.digestIndexBytes,0);assert.equal(r.build.computed,0);assert.deepEqual(await readFile(out),await readFile(join(dir,'edit.bin')));
+ });
  await run('CLI maintenance and explicit inspection',async()=>{
   const result=JSON.parse(success(cli('gc','--db',db,'--page-size','32','--max-pages','1000')));assert(result.done);
   const state=JSON.parse(success(cli('inspect','--db',db,'--project','cli')));assert(state.project.root&&!state.project.pending&&!state.maintenance.active);
@@ -70,4 +74,4 @@ try{
  });
 }finally{await rm(dir,{recursive:true,force:true})}
 await mkdir(join(root,'next/results'),{recursive:true});await writeFile(join(root,'next/results/sdk.json'),JSON.stringify(rows,null,2));console.log(JSON.stringify(rows,null,2));
-assert.equal(rows.length,4);assert(rows.every(x=>x.pass));
+assert.equal(rows.length,5);assert(rows.every(x=>x.pass));
