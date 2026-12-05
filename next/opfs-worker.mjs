@@ -14,7 +14,8 @@ self.onmessage=async({data:m})=>{
   if(m.op==='open'){
    check(!handle,'already open');const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('continuum-next-opfs-v1',{create:true});
    check(m.slot===undefined||m.slot===0||m.slot===1,'invalid log slot');
-   const file=await dir.getFileHandle(m.name+(m.slot===1?'.alt.bin':'.bin'),{create:true});handle=await file.createSyncAccessHandle();tail=handle.getSize();check(valid(tail,0,Number.MAX_SAFE_INTEGER),'invalid file size');result=tail;
+   const logDir=m.slot===1?await dir.getDirectoryHandle('alternate-v2',{create:true}):dir;
+   const file=await logDir.getFileHandle(m.name+'.bin',{create:true});handle=await file.createSyncAccessHandle();tail=handle.getSize();check(valid(tail,0,Number.MAX_SAFE_INTEGER),'invalid file size');result=tail;
   }else{
    check(handle,'OPFS closed');
    if(m.op==='read'){
