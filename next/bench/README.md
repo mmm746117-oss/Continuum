@@ -1,0 +1,8 @@
+# External DVC comparison
+Run `pip install dvc==3.67.1` and `python next/bench/competitive.py` with Node 22.13+ and Git. Actual DVC installed from PyPI, five fresh trials, 16 independent 1 MiB inputs, four arms and four phases (80 rows). DVC ordinary `dvc repro` with explicitly declared source and code dependencies and normal local run cache; each stage invokes the same Node XOR kernel as the Continuum and direct arms. Continuum inline uses concurrency 1; workers arm uses four worker threads; direct is non-durable full recompute. Cold, one edit, unchanged repeat and historical reversion, rotated arm ordering, independent Python byte oracle for every output. Init/config/input writing outside timed region. Wall clock includes per-invocation startup and materialized output files; Next separately records scan/build/export. DVC can leave outputs in workspace and only update changed outputs, while Next currently exports all outputs on every invocation. DVC starts separate processes for stage commands; this is the actual CLI workflow, not a matched in-process microkernel benchmark. No claim of equivalent crash semantics, resource limits, storage integrity guarantees, or DVC-wide superiority. Report DVC stage executions as observed instrumentation rather than inferred hits; raw logs, versions and dependency freeze retained. No network remote storage. Repeat/revert may favor DVC; do not tune to hide losses.
+
+References:
+- https://doc.dvc.org/command-reference/repro
+- https://doc.dvc.org/user-guide/pipelines/running-pipelines
+- https://doc.dvc.org/user-guide/project-structure/dvcyaml-files
+- https://pypi.org/project/dvc/3.67.1/
