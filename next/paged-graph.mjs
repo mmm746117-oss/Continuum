@@ -117,6 +117,12 @@ export class PagedGraphEngine extends NextEngine{
    const page={indices,next},k=pageKey(g,i),d=await hash(['output-page-v1',i,indices,next]);
    await store.atomic([key,GC_KEY,k],t=>{requireWritable(t);fence(state(t.get(key)),epoch,g,count);const old=t.get(k);check(old===null||JSON.stringify(old)===JSON.stringify(page),'output page mismatch');t.put(k,page)});next=d;
   }
+  // Reconstruct the committed plan identity using actual persisted output pages.
+  let pageChain=chain,outputAt=0,previous=-1;
+  for await(const v of outputIndices(store,g,{count,outputCount,outputPages,outputHash:next},hash)){
+   check(v>previous,'invalid persisted output order');previous=v;pageChain=await outputLink(pageChain,outputAt++,v);
+  }
+  check(outputAt===outputCount&&pageChain===identity,'persisted output identity mismatch');
   abort(signal);await p.assertStable?.();
   await store.atomic([key,GC_KEY,header(g)],t=>{
    requireWritable(t);const s=state(t.get(key));fence(s,epoch,g,count);check(t.get(header(g))===null,'generation already published');
