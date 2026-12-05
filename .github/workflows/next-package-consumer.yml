@@ -1,0 +1,58 @@
+name: Continuum Next clean package consumer
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - 'next/package.json'
+      - 'next/*.mjs'
+      - 'next/tests/package-consumer.py'
+      - '.github/workflows/next-package-consumer.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python next/tests/package-consumer.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-package-native-${{ matrix.os }}
+          path: next/results/package-native.json
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_PACKAGE_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$NEXT_PACKAGE_BROWSER"
+      - run: python next/tests/package-consumer.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-package-browser-${{ matrix.browser }}
+          path: next/results/package-${{ matrix.browser }}.json
