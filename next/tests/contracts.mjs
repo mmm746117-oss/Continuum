@@ -50,6 +50,19 @@ export async function suite(store){
   }finally{await store.atomic([ek],t=>t.put(ek,entry))}
   assert((await store.scanKeys('pin:',null,128)).length===0,'reader pin leaked');
   assert((await output(c)).every(x=>x===5));
+  // The resident engine must reject a corrupt action record even if every
+  // entry and payload still has the correct digest.
+  const ak='act:'+entry.action,record=await store.read(ak);
+  assert(record?.digest===entry.digest);
+  for(const corrupt of [null,{...record,bytes:record.bytes+1}]){
+   await store.atomic([ak],t=>corrupt===null?t.remove(ak):t.put(ak,corrupt));
+   try{
+    let called=0;
+    await rejects(()=>c.build(q,{...options,onVerifiedOutput(){called++}}),/action cache integrity failure/);
+    assert(called===0&&!(await store.scanKeys('pin:',null,128)).length);
+   }finally{await store.atomic([ak],t=>t.put(ak,record))}
+  }
+  assert(!(await c.build(q,options)).published);
   const current=(await c.inspect()).root;
   let delivered=0;
   await rejects(()=>c.visitPublished(65536,()=>{delivered++},undefined,{expectedGeneration:'wrong-generation'}),/published generation changed/);
