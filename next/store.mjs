@@ -1,7 +1,18 @@
 // Transactional key/value contract, with bounded key-only range scans.
 // atomic(keys, decide, {writeOnly}): declared reads, synchronous decision, atomic writes.
 // A blind delete never loads the corresponding payload into JS.
-export const sameBytes=(a,b)=>a instanceof Uint8Array&&b instanceof Uint8Array&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+export function sameBytes(a,b){
+ if(!(a instanceof Uint8Array)||!(b instanceof Uint8Array)||a.length!==b.length)return false;
+ let i=0;
+ // Compare aligned 32-bit words; identical native endianness on both views.
+ if(a.byteOffset%4===0&&b.byteOffset%4===0){
+  const n=Math.floor(a.length/4),x=new Uint32Array(a.buffer,a.byteOffset,n),y=new Uint32Array(b.buffer,b.byteOffset,n);
+  for(let j=0;j<n;j++)if(x[j]!==y[j])return false;
+  i=n*4;
+ }
+ for(;i<a.length;i++)if(a[i]!==b[i])return false;
+ return true;
+}
 export const GC_KEY='maintenance:gc';
 export function requireWritable(t){if(t.get(GC_KEY)?.active)throw Error('cache maintenance active; resume garbage collection first')}
 export function transactionKeys(keys,options={}){

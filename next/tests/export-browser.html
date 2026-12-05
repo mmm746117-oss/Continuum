@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {BrowserStore} from '../idb.mjs';import {exportSuite} from './export-contracts.mjs';
+let store;try{store=await BrowserStore.open('export-'+crypto.randomUUID());window.results=await exportSuite(store)}catch(e){window.results=[{pass:false,error:String(e),stack:e.stack}]}finally{store?.close()}
+</script>

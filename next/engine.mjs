@@ -179,8 +179,8 @@ export class NextEngine{
   });
   return {identity:p.identity,generation:g,initial,total:nodes.length,staged,computed,reused,peakManagedBytes:peak,maxConcurrent,batches,verificationBatches,verifiedObjects,digestIndexBytes:entries.byteLength,published:true};
  }
- async visitPublished(budgetBytes,visit,signal){
-  check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER),'invalid budget');
+ async visitPublished(budgetBytes,visit,signal,{batchSize=32}={}){
+  check(integer(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&integer(batchSize,1,128),'invalid export limits');
   abort(signal);
   const token='pin:'+crypto.randomUUID(),store=this.store;
   const root=await store.atomic([this.key,GC_KEY,token],t=>{
@@ -190,12 +190,47 @@ export class NextEngine{
   try{
    const g=root.generation,h=await store.read(headerKey(g));
    check(h?.identity===root.identity,'invalid root header');
+   let peakManagedBytes=0,readBatches=0,verifiedObjects=0;
+   async function flush(rows,reserved){
+    if(!rows.length)return;
+    abort(signal);peakManagedBytes=Math.max(peakManagedBytes,reserved);
+    const counts=new Map();
+    for(const e of rows){const v=counts.get(e.digest);check(!v||v.bytes===e.bytes,'inconsistent output size');counts.set(e.digest,{bytes:e.bytes,count:(v?.count??0)+1})}
+    const payloads=await store.readMany([...counts.keys()].map(objectKey));readBatches++;
+    const checks=await Promise.allSettled([...counts].map(async ([d,v])=>{
+     const b=payloads.get(objectKey(d));check(b instanceof Uint8Array&&b.length===v.bytes&&await digest(b)===d,'object integrity failure: '+d);
+    }));
+    const failure=checks.find(x=>x.status==='rejected');if(failure)throw failure.reason;
+    verifiedObjects+=counts.size;
+    for(const e of rows){
+     abort(signal);const b=payloads.get(objectKey(e.digest)),c=counts.get(e.digest);
+     // Duplicate output contents must not alias across visitor calls, even if a
+     // caller mutates or transfers the previously delivered buffer.
+     const value=c.count>1?b.slice():b;c.count--;
+     await visit(Object.freeze({...e}),value);
+    }
+   }
+   async function readWindow(indices){
+    const keys=indices.map(i=>entryKey(g,i)),metadata=await store.readMany(keys);readBatches++;
+    let rows=[],reserved=0;
+    for(const k of keys){
+     const e=metadata.get(k);
+     check(e&&ident(e.id)&&HASH.test(e.digest)&&integer(e.bytes,1,MAX_BYTES)&&6*e.bytes+8192<=budgetBytes,'invalid output/reservation');
+     const cost=6*e.bytes+8192;
+     if(rows.length&&reserved+cost>budgetBytes){await flush(rows,reserved);rows=[];reserved=0}
+     rows.push(e);reserved+=cost;
+    }
+    await flush(rows,reserved);
+   }
+   let indices=[];
    for await(const i of outputIndices(store,g,h,hash)){
     abort(signal);check(integer(i,0,h.count-1),'invalid output index');
-    const e=await store.read(entryKey(g,i));check(e&&HASH.test(e.digest)&&integer(e.bytes,1,MAX_BYTES)&&6*e.bytes+8192<=budgetBytes,'invalid output/reservation');
-    await visit(Object.freeze({...e}),await object(store,e.digest,e.bytes));
+    indices.push(i);
+    if(indices.length===batchSize){await readWindow(indices);indices=[]}
    }
-   return {identity:h.identity,generation:g};
+   if(indices.length)await readWindow(indices);
+   abort(signal);
+   return {identity:h.identity,generation:g,peakManagedBytes,readBatches,verifiedObjects};
   }finally{await store.atomic([token],t=>t.remove(token),{writeOnly:[token]})}
  }
 }
