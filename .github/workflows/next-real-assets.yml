@@ -1,0 +1,39 @@
+name: Continuum real asset bundle integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - '.github/workflows/next-real-assets.yml'
+      - 'examples/asset-bundle/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CONTINUUM_CANDIDATE_TARBALL: ${{ github.workspace }}/candidate/continuum-next.tgz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: continuum-next-qualified-private-candidate
+          run-id: 47565574204
+          github-token: ${{ github.token }}
+          path: candidate
+      - run: npm install --ignore-scripts && npm run build
+      - run: python examples/asset-bundle/qualify.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-asset-bundle-evidence
+          path: next/results/real-asset-bundle.json
+          if-no-files-found: error
