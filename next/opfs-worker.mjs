@@ -13,7 +13,8 @@ self.onmessage=async({data:m})=>{
   let result,transfer=[];
   if(m.op==='open'){
    check(!handle,'already open');const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('continuum-next-opfs-v1',{create:true});
-   const file=await dir.getFileHandle(m.name+'.bin',{create:true});handle=await file.createSyncAccessHandle();tail=handle.getSize();check(valid(tail,0,Number.MAX_SAFE_INTEGER),'invalid file size');result=tail;
+   check(m.slot===undefined||m.slot===0||m.slot===1,'invalid log slot');
+   const file=await dir.getFileHandle(m.name+(m.slot===1?'.alt.bin':'.bin'),{create:true});handle=await file.createSyncAccessHandle();tail=handle.getSize();check(valid(tail,0,Number.MAX_SAFE_INTEGER),'invalid file size');result=tail;
   }else{
    check(handle,'OPFS closed');
    if(m.op==='read'){
@@ -29,7 +30,8 @@ self.onmessage=async({data:m})=>{
      tail+=v.length;result.push({offset,bytes:v.length});
     }
     handle.flush();
-   }else if(m.op==='size')result=tail;
+   }else if(m.op==='reset'){handle.truncate(0);handle.flush();tail=0;result=0}
+   else if(m.op==='size')result=tail;
    else if(m.op==='close'){handle.close();handle=null;result=true}
    else throw Error('unknown OPFS command');
   }
