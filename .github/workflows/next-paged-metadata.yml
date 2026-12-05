@@ -1,0 +1,32 @@
+name: Continuum Next indexed graph native metadata
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - '.github/workflows/next-paged-metadata.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      NEXT_PAGED_NODES: '20000'
+      NEXT_PAGED_CONCURRENCY: '1'
+      NEXT_PAGED_HASH_COMPARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node next/tests/paged-scale.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: next-paged-metadata-${{ matrix.os }}
+          path: next/results/paged-scale.json
