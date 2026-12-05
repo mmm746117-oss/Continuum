@@ -1,9 +1,11 @@
+import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {serialize,deserialize} from 'node:v8';
 import {decision,transactionKeys,range} from './store.mjs';
 export class SQLiteStore{
  static async open(path,options){return new SQLiteStore(path,options)}
- constructor(path,{groupedReads=false}={}){
+ constructor(path,{groupedReads=false,nativeMetadataHash=false}={}){
+  this.nativeMetadataHash=nativeMetadataHash===true;
   this.groupedReads=groupedReads===true;this.groupedStatements=new Map();
   this.db=new DatabaseSync(path);
   try{
@@ -15,6 +17,8 @@ export class SQLiteStore{
    this.write=this.db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
   }catch(e){this.db.close();throw e}
  }
+ // Trusted native adapter: exactly SHA-256 over the supplied canonical bytes.
+ hashMetadata(bytes){return this.nativeMetadataHash?createHash('sha256').update(bytes).digest('hex'):null}
  get(k){const row=this.select.get(k);return row?deserialize(row.v):null}
  async read(k){return this.get(k)}
  async readMany(keys){
