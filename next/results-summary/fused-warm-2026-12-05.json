@@ -1,0 +1,10 @@
+{
+  "run": 47472399255,
+  "commit": "04aaf2abf8fd0c335881c6c649abea09d07db4f4",
+  "pass": true,
+  "bytes": 67108864,
+  "trials": 5,
+  "separateMedianMs": 1121.18583,
+  "fusedMedianMs": 894.649348,
+  "scope": "Native disk SQLite, same unchanged publication, real no-clobber file writes and sync, strict verification, independent output digest outside timings."
+}

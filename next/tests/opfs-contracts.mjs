@@ -1,0 +1,89 @@
+import {OpfsStore,BrowserStore,NextEngine,StreamEngine,planChunks,digest,collectGarbage} from '../browser-sdk.mjs';
+import {suite} from './contracts.mjs';
+const check=(v,m='assertion failed')=>{if(!v)throw Error(m)};
+async function rejects(fn,re){try{await fn()}catch(e){check(re.test(String(e)),String(e));return}throw Error('expected rejection '+re)}
+const opts={chunkBytes:256*1024,budgetBytes:32*1048576,concurrency:4};
+function fixture(count=128){
+ return new Blob(Array.from({length:count},(_,i)=>{
+  const b=new Uint8Array(opts.chunkBytes);let x=(i+1)*1234567;
+  for(let j=0;j<b.length;j++){x^=x<<13;x^=x>>>17;x^=x<<5;b[j]=x&255}return b;
+ }));
+}
+async function verify(engine,blob){
+ let offset=0;
+ await engine.visitPublished(opts.budgetBytes,async(_,b)=>{
+  const src=new Uint8Array(await blob.slice(offset,offset+b.length).arrayBuffer());
+  check(src.length===b.length&&b.every((v,i)=>v===(src[i]^165)),'independent output mismatch');offset+=b.length;
+ });
+ check(offset===blob.size,'incorrect output length');
+}
+export async function opfsSuite(){
+ const rows=[],run=async(label,fn)=>{try{rows.push({label,pass:true,...await fn()})}catch(e){rows.push({label,pass:false,error:String(e),stack:e.stack})}};
+ let store;const name='test-'+crypto.randomUUID(),blob=fixture(4);
+ try{
+  store=await OpfsStore.open(name);
+  await run('Exclusive owner and full core contract suite',async()=>{
+   await rejects(()=>OpfsStore.open(name),/already owned/);
+   const contracts=await suite(store);check(contracts.length===10&&contracts.every(x=>x.pass),JSON.stringify(contracts));return {contracts};
+  });
+  await run('Flushed extents and strict publication survive close/reopen',async()=>{
+   const e=new StreamEngine(store,'opfs-stream'),r=await e.buildStream(blob,opts);check(r.published);
+   const before=await store.stats();check(before.payloadLogBytes>=2*blob.size,'payloads not in OPFS');
+   await store.close();store=await OpfsStore.open(name);
+   const reopened=new StreamEngine(store,'opfs-stream'),warm=await reopened.buildStream(blob,opts);
+   check(!warm.published&&warm.computed===0&&warm.generation===r.generation);
+   await verify(reopened,blob);return {before,after:await store.stats(),warm};
+  });
+  await run('Failed pointer commit leaves no visible value; append is unreachable',async()=>{
+   const b=new Uint8Array(16384).fill(187),k='obj:'+await digest(b),before=await store.stats();
+   const original=store.meta.atomic.bind(store.meta);store.meta.atomic=async()=>{throw Error('injected metadata commit failure')};
+   try{await rejects(()=>store.atomic([k,'probe-opfs'],t=>{t.put(k,b);t.put('probe-opfs',true)}),/injected metadata/)}
+   finally{store.meta.atomic=original}
+   check(await store.read(k)===null&&await store.read('probe-opfs')===null,'partial commit');
+   const orphan=await store.stats();check(orphan.payloadLogBytes===before.payloadLogBytes+b.length,'expected unreferenced extent');
+   await store.atomic([k,'probe-opfs'],t=>{t.put(k,b);t.put('probe-opfs',true)});
+   check((await store.read(k)).every(v=>v===187)&&await store.read('probe-opfs')===true);
+   return {orphanBytes:orphan.payloadLogBytes-before.payloadLogBytes};
+  });
+  await run('Interrupted edit resumes; logical GC preserves live output',async()=>{
+   const small=fixture(4),a=new Uint8Array(await small.arrayBuffer());a[13]^=1;const changed=new Blob([a]);
+   const e=new StreamEngine(store,'opfs-stream'),old=(await e.inspect()).root,c=new AbortController();
+   await rejects(()=>e.buildStream(changed,{...opts,concurrency:1,signal:c.signal,onProgress:p=>{if(p.committed>=2)c.abort()}}),/AbortError/);
+   const pending=await e.inspect();check(pending.root.generation===old.generation&&pending.pending.committed===2);
+   await verify(e,small);await store.close();store=await OpfsStore.open(name);
+   const next=new StreamEngine(store,'opfs-stream'),r=await next.buildStream(changed,opts);check(r.initial===2&&r.computed===0&&r.published);
+   const before=await store.stats(),gc=await collectGarbage(store,{pageSize:128}),after=await store.stats();
+   check(gc.done&&after.payloadLogBytes===before.payloadLogBytes,'logical GC contract');await verify(next,changed);
+   return {resume:r,logicalDeleted:gc.deleted,physicalBytes:after.payloadLogBytes};
+  });
+ }finally{await store?.close()}
+ return rows;
+}
+export async function opfsBenchmark(){
+ const blob=fixture(),rows=[],median=x=>[...x].sort((a,b)=>a-b)[Math.floor(x.length/2)];
+ const plan=await planChunks(blob,opts),stores={};
+ try{
+  for(const [id,cls] of [['idb',BrowserStore],['opfs',OpfsStore]])stores[id]=await cls.open('bench-'+crypto.randomUUID());
+  const engines=Object.fromEntries(Object.entries(stores).map(([id,store])=>[id,new NextEngine(store,'bench')]));
+  for(const id of ['idb','opfs']){
+   const start=performance.now(),r=await engines[id].build(plan,opts);check(r.published&&r.computed===128);
+   rows.push({arm:id,phase:'cold',ms:performance.now()-start});await verify(engines[id],blob);
+  }
+  const sample=async(id,trial,record)=>{
+   const e=engines[id],start=performance.now(),r=await e.build(plan,opts),buildMs=performance.now()-start;
+   check(!r.published&&r.computed===0&&r.reused===256&&r.verifiedObjects===256&&r.peakManagedBytes<=opts.budgetBytes,'warm metrics');
+   let bytes=0;const t=performance.now(),receipt=await e.visitPublished(opts.budgetBytes,(_,b)=>{bytes+=b.length}),exportMs=performance.now()-t;
+   check(bytes===blob.size&&receipt.verifiedObjects===128,'export metrics');
+   if(record)rows.push({arm:id,phase:'warm',trial,buildMs,exportMs,verifiedObjects:r.verifiedObjects,peakManagedBytes:r.peakManagedBytes});
+  };
+  await sample('idb',-1,false);await sample('opfs',-1,false);
+  for(let trial=0;trial<5;trial++)for(const id of trial%2?['opfs','idb']:['idb','opfs'])await sample(id,trial,true);
+  for(const e of Object.values(engines))await verify(e,blob);
+  const summary={};
+  for(const id of ['idb','opfs']){
+   const r=rows.filter(x=>x.arm===id&&x.phase==='warm');
+   summary[id]={coldMs:rows.find(x=>x.arm===id&&x.phase==='cold').ms,warmMedianMs:median(r.map(x=>x.buildMs)),exportMedianMs:median(r.map(x=>x.exportMs))};
+  }
+  return {pass:true,bytes:blob.size,rows,summary,opfs:await stores.opfs.stats(),scope:'Same browser, same pre-scanned 32MiB graph and independent output oracle, strict full verification, five rotated warm pairs; cold single sample, external writes excluded; distinct storage semantics'};
+ }finally{for(const s of Object.values(stores))await s.close()}
+}

@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import {opfsSuite,opfsBenchmark} from './opfs-contracts.mjs';
+try{const contracts=await opfsSuite();window.result={pass:contracts.length===4&&contracts.every(x=>x.pass),contracts};if(window.result.pass){const benchmark=await opfsBenchmark();window.result={pass:benchmark.pass,contracts,benchmark,done:true}}else window.result.done=true}catch(e){window.result={pass:false,error:String(e),stack:e.stack,done:true}}
+</script>
