@@ -16,16 +16,16 @@ async function verified(b,d,n){check(b instanceof Uint8Array&&b.length===n&&awai
  * in managed buffer reservation. Same CAS/action and publication as NextEngine.
  */
 export class PagedGraphEngine extends NextEngine{
- async buildPaged(provider,{budgetBytes=32*1048576,concurrency=1,signal,onProgress}={}){
+ async buildPaged(provider,{budgetBytes=32*1048576,concurrency=1,verifyWindow=8,signal,onProgress}={}){
   check(!this.busy,'engine busy');this.busy=true;
-  try{return await this._paged(provider,{budgetBytes,concurrency,signal,onProgress})}finally{this.busy=false}
+  try{return await this._paged(provider,{budgetBytes,concurrency,verifyWindow,signal,onProgress})}finally{this.busy=false}
  }
- async _paged(p,{budgetBytes,concurrency,signal,onProgress}){
+ async _paged(p,{budgetBytes,concurrency,verifyWindow,signal,onProgress}){
   const count=p?.count,outputCount=p?.outputCount,store=this.store,key=this.key;
   check(int(count,1,1000000)&&int(outputCount,1,count)&&typeof p.node==='function'&&typeof p.output==='function','invalid indexed graph provider');
-  check(int(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&int(concurrency,1,16),'invalid scheduler limits');
+  check(int(budgetBytes,1,Number.MAX_SAFE_INTEGER)&&int(concurrency,1,16)&&int(verifyWindow,1,64),'invalid scheduler limits');
   const seed=await hash(['next-paged-graph-v1',count,outputCount]);
-  let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0;
+  let peak=0,computed=0,staged=0,reused=0,verifiedObjects=0,dependencyReads=0,batches=0,maxConcurrent=0,verificationBatches=0,verifiedPayloadReads=0;
   async function node(i){
    abort(signal);const n=await p.node(i);
    check(n&&int(n.bytes,1,64*1048576),'invalid node '+i);
@@ -61,18 +61,49 @@ export class PagedGraphEngine extends NextEngine{
    dependencyReads+=deps.length;return deps;
   }
   const action=(n,deps)=>n.kind==='source'?null:hash(['next-action-v1',n.operator,n.version,n.config,n.bytes,deps.map(e=>[e.digest,e.bytes])]);
+  // Full verification may group consecutive nodes regardless of their
+  // dependencies: all entries already exist. Bound both metadata keys and
+  // payload buffers, and drain every hash before accepting the next window.
   async function verifyRange(limit,chain=seed){
-   for(let i=0;i<limit;i++){
-    const n=await node(i),deps=await dependencies(n);reserve(n,deps);const a=await action(n,deps),e=await store.read(entry(g,i));
-    check(e?.id==='node-'+i&&e.bytes===n.bytes&&HASH.test(e.digest)&&e.action===a&&(n.kind!=='source'||e.digest===n.sha256),'entry identity mismatch: '+i);
-    const rows=await store.readMany([obj(e.digest),...(a?[act(a)]:[])]);
-    await verified(rows.get(obj(e.digest)),e.digest,e.bytes);
-    if(a){const c=rows.get(act(a));check(c?.digest===e.digest&&c.bytes===e.bytes,'action cache integrity failure')}
-    verifiedObjects++;chain=await extend(chain,i,n);
+   for(let offset=0;offset<limit;){
+    abort(signal);const window=[],keys=new Set();let reserved=0;
+    for(let i=offset;i<limit&&window.length<verifyWindow;i++){
+     const n=await node(i),cost=6*n.bytes+32768;
+     const required=[entry(g,i),...n.deps.map(d=>entry(g,d))];
+     const extra=required.filter(k=>!keys.has(k)).length;
+     if(reserved+cost>budgetBytes||keys.size+extra>512)break;
+     window.push({i,n});reserved+=cost;for(const k of required)keys.add(k);
+    }
+    check(window.length>0,'verification reservation rejected');peak=Math.max(peak,reserved);
+    const metadata=await store.readMany([...keys]);
+    const candidates=[];
+    for(const {i,n} of window){
+     const deps=n.deps.map(d=>{const e=metadata.get(entry(g,d));check(e?.id==='node-'+d&&int(e.bytes,1,64*1048576)&&HASH.test(e.digest),'invalid dependency entry');return e});
+     dependencyReads+=deps.length;reserve(n,deps);
+     const e=metadata.get(entry(g,i));candidates.push({i,n,deps,e});
+    }
+    const checked=await Promise.allSettled(candidates.map(async({i,n,deps,e})=>{
+     const a=await action(n,deps);
+     check(e?.id==='node-'+i&&e.bytes===n.bytes&&HASH.test(e.digest)&&e.action===a&&(n.kind!=='source'||e.digest===n.sha256),'entry identity mismatch: '+i);
+     return {e,a};
+    }));
+    const failure=checked.find(x=>x.status==='rejected');if(failure)throw failure.reason;
+    const objects=new Map(),actions=new Map();
+    for(const {value:{e,a}} of checked){
+     check(!objects.has(e.digest)||objects.get(e.digest)===e.bytes,'conflicting object size');
+     objects.set(e.digest,e.bytes);
+     if(a){const old=actions.get(a);check(!old||(old.digest===e.digest&&old.bytes===e.bytes),'conflicting action identity');actions.set(a,e)}
+    }
+    const rows=await store.readMany([...objects.keys()].map(obj).concat([...actions.keys()].map(act)));
+    for(const [a,e] of actions){const v=rows.get(act(a));check(v?.digest===e.digest&&v.bytes===e.bytes,'action cache integrity failure')}
+    const hashes=await Promise.allSettled([...objects].map(([d,n])=>verified(rows.get(obj(d)),d,n)));
+    const corrupt=hashes.find(x=>x.status==='rejected');if(corrupt)throw corrupt.reason;
+    for(const {i,n} of window)chain=await extend(chain,i,n);
+    abort(signal);verifiedObjects+=window.length;verifiedPayloadReads+=objects.size;verificationBatches++;offset+=window.length;
    }
    return chain;
   }
-  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,readOnlyWarm:!published&&readOnly,published,mode:'paged-graph-v1'});
+  const stats=published=>({identity,generation:g,initial,total:count,staged,computed,reused,peakManagedBytes:peak,verifiedObjects,dependencyReads,digestIndexBytes:0,residentPlanNodes:0,maxDependencyEntries:64,maxConcurrent,batches,concurrency,verifyWindow,verificationBatches,verifiedPayloadReads,readOnlyWarm:!published&&readOnly,published,mode:'paged-graph-v1'});
   if(!claimed.pending){
    const h=await store.read(header(g));check(h?.identity===identity&&h.count===count,'invalid published header');
    let i=0;for await(const v of outputIndices(store,g,h,hash))check(i<outputCount&&v===await output(i++),'published output mismatch');check(i===outputCount,'output count mismatch');
