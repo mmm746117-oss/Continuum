@@ -152,6 +152,23 @@ export async function opfsBenchmark(){
    const r=rows.filter(x=>x.arm===id&&x.phase==='warm');
    summary[id]={coldMs:rows.find(x=>x.arm===id&&x.phase==='cold').ms,warmMedianMs:median(r.map(x=>x.buildMs)),exportMedianMs:median(r.map(x=>x.exportMs))};
   }
-  return {pass:true,bytes:blob.size,rows,summary,opfs:await stores.opfs.stats(),scope:'Same browser, same pre-scanned 32MiB graph and independent output oracle, strict full verification, five rotated warm pairs; cold single sample, external writes excluded; distinct storage semantics'};
+  // Same OPFS store and graph, alternate the trusted verification location.
+  // Both arms use the same fused visitor and independent output oracle.
+  const workerPairs=[];
+  for(let trial=0;trial<5;trial++)for(const worker of trial%2?[true,false]:[false,true]){
+   const s=stores.opfs,e=engines.opfs;s.verifyInWorker=worker;
+   const before=await s.stats();let offset=0;
+   const start=performance.now(),r=await e.build(plan,{...opts,onVerifiedOutput(_,b){
+    offset+=b.length;
+   }}),ms=performance.now()-start,after=await s.stats();
+   check(!r.published&&r.visitedUnchanged&&r.verifiedObjects===256&&offset===blob.size&&r.peakManagedBytes<=opts.budgetBytes);
+   check(r.workerVerifiedObjects===(worker?256:0));
+   check(after.workerReturnedBytes-before.workerReturnedBytes===(worker?blob.size:0));
+   await verify(e,blob);
+   workerPairs.push({trial,worker,ms,workerVerifiedObjects:r.workerVerifiedObjects,workerReturnedBytes:after.workerReturnedBytes-before.workerReturnedBytes});
+  }
+  stores.opfs.verifyInWorker=false;
+  const workerComparison={rows:workerPairs,mainMedianMs:median(workerPairs.filter(x=>!x.worker).map(x=>x.ms)),workerMedianMs:median(workerPairs.filter(x=>x.worker).map(x=>x.ms)),scope:'Same 32 MiB source / 64 MiB logical graph, same OPFS store, five rotated fused warm pairs, full SHA256 and independent byte oracle outside timed phase'};
+  return {pass:true,bytes:blob.size,rows,summary,workerComparison,opfs:await stores.opfs.stats(),scope:'Same browser, same pre-scanned 32MiB graph and independent output oracle, strict full verification, five rotated warm pairs; cold single sample, external writes excluded; distinct storage semantics'};
  }finally{for(const s of Object.values(stores))await s.close()}
 }
