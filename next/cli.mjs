@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {parseArgs} from 'node:util';
+import {stat} from 'node:fs/promises';
 import {SQLiteStore,NextEngine,StreamEngine,selectExecution,planChunks,nativePool,openFileSource,exportFile,buildAndExportStream,collectGarbage,inspectMaintenance} from './native-sdk.mjs';
 const help=`Continuum Next (private experimental SDK)
   continuum-next transform --db cache.sqlite --project example --input input.bin --output output.bin [--op xor --mask 165 --chunk-kib 256 --budget-mib 32 --workers 4 --scan-concurrency 4 --stream|--auto]
@@ -31,6 +32,7 @@ async function main(){
  const controller=new AbortController(),cancel=()=>controller.abort();
  process.on('SIGINT',cancel);let store,pool,source;
  try{
+  if(command==='compact'&&!(await stat(v.db)).isFile())throw Error('compact requires an existing regular database file');
   store=await SQLiteStore.open(v.db);
   if(command==='compact'){const r=store.compact();emit(r);if(!r.checkpointComplete)process.exitCode=1;return}
   if(command==='gc'){emit(await collectGarbage(store,{pageSize:number(v['page-size'],128,1,512,'page size'),maxPages:number(v['max-pages'],100,1,1000000,'page count'),signal:controller.signal}));return}
