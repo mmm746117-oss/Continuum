@@ -24,6 +24,7 @@ jobs:
       - run: node next/tests/native.mjs
       - run: node next/tests/worker-native.mjs
       - run: node next/tests/gc-native.mjs
+      - run: node next/tests/index-native.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -32,6 +33,7 @@ jobs:
             next/results/native.json
             next/results/native-workers.json
             next/results/native-gc.json
+            next/results/native-index.json
   browser:
     strategy:
       fail-fast: false
@@ -50,6 +52,7 @@ jobs:
       - run: python next/tests/browser.py
       - run: NEXT_WORKERS=1 python next/tests/browser.py
       - run: NEXT_GC=1 python next/tests/browser.py
+      - run: NEXT_INDEX=1 python next/tests/browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,3 +61,4 @@ jobs:
             next/results/${{ matrix.browser }}.json
             next/results/${{ matrix.browser }}-workers.json
             next/results/${{ matrix.browser }}-gc.json
+            next/results/${{ matrix.browser }}-index.json
