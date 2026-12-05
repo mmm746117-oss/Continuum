@@ -33,6 +33,26 @@ export async function suite(store){
   await rejects(()=>c.build(q,{...options,signal:controller.signal,onProgress:r=>{if(r.committed===2)controller.abort()}}),/AbortError/);
   const s=await c.inspect();assert(s.root.generation===before.generation&&s.pending.committed===2);assert((await output(c)).every(x=>x===5));
   const r=await c.build(q,options);assert(r.initial===2&&r.published&&r.reused===3);
+  const root=(await c.inspect()).root,ek='entry:'+root.generation+':4',entry=await store.read(ek);
+  let reads=0,settled=0,visited=0;
+  const wrapped={read:k=>store.read(k),atomic:(...a)=>store.atomic(...a),async readMany(keys){
+   if(keys.some(k=>k.startsWith('obj:'))){reads++;await new Promise(r=>setTimeout(r,10));try{return await store.readMany(keys)}finally{settled++}}
+   return store.readMany(keys);
+  }};
+  const overlap=new NextEngine(wrapped,'project');
+  const w=await overlap.build(q,{...options,overlapVerification:true,onVerifiedOutput(_,b){assert(b.every(v=>v===5));visited++;b.fill(0)}});
+  assert(w.visitedUnchanged&&visited===1&&w.overlappedVerificationBatches>0&&w.peakManagedBytes<=options.budgetBytes);
+  assert(reads===settled&&reads>0);
+  await store.atomic([ek],t=>t.put(ek,{...entry,action:'0'.repeat(64)}));
+  reads=settled=0;visited=0;
+  try{await rejects(()=>overlap.build(q,{...options,overlapVerification:true,onVerifiedOutput(){visited++}}),/entry identity mismatch/);
+   assert(reads===settled&&reads>0&&visited===0,'failed overlapping checks must drain before returning');
+  }finally{await store.atomic([ek],t=>t.put(ek,entry))}
+  assert((await store.scanKeys('pin:',null,128)).length===0,'reader pin leaked');
+  assert((await output(c)).every(x=>x===5));
+  await rejects(()=>overlap.build(q,{...options,overlapVerification:1}),/invalid overlapVerification/);
+  return {overlap:w};
+
  });
  await run('Fenced competing writer and recovery',async()=>{
   const first=new NextEngine(store,'race'),second=new NextEngine(store,'race');let replacement;
