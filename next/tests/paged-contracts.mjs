@@ -95,5 +95,24 @@ export async function pagedSuite(store){
   const repaired={...p,node:()=>({kind:'source',bytes:1,sha256,load(out){out.set(value)}})};
   const r=await g.buildPaged(repaired,{budgetBytes:256*1024,concurrency:2});check(r.published&&r.initial===0&&r.maxConcurrent===2);
  });
+ await run('Fused indexed verification traverses persisted outputs without extra payload reads',async()=>{
+  let calls=0,reads=0;const counted={read:k=>store.read(k),readMany:keys=>{reads+=keys.filter(k=>k.startsWith('obj:')).length;return store.readMany(keys)},atomic:(...a)=>store.atomic(...a)};
+  const x=new PagedGraphEngine(counted,'paged-test'),before=await x.inspect();
+  const r=await x.buildPaged(q,{...opts,onVerifiedOutput(entry,b){
+   check(entry.id==='node-'+(calls*5+4));const expected=source(calls,1,false);
+   check(b.every((v,j)=>v===((expected[j]+255)&255)));b.fill(0);calls++;
+  }});
+  check(r.visitedUnchanged&&r.visitedOutputs===groups&&calls===groups&&!r.readOnlyWarm&&!r.published);
+  check(reads===r.verifiedPayloadReads&&r.verifiedObjects===groups*5);
+  check((await x.inspect()).epoch===before.epoch);
+  const pins=await store.scanKeys('pin:',null,128);check(pins.length===0,'reader pin leaked');
+  await reject(()=>x.buildPaged(q,{...opts,onVerifiedOutput(){throw Error('visitor fault')}}),/visitor fault/);
+  check((await store.scanKeys('pin:',null,128)).length===0);
+  const ctl=new AbortController();
+  await reject(()=>x.buildPaged(q,{...opts,signal:ctl.signal,onVerifiedOutput(){ctl.abort()}}),/AbortError/);
+  check((await store.scanKeys('pin:',null,128)).length===0);
+  await verify(e);
+  return {metrics:r,payloadReads:reads};
+ });
  return rows;
 }
