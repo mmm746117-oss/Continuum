@@ -1,0 +1,43 @@
+name: Experimental Core cross-browser qualification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'core/**'
+      - 'demo/core-lab/**'
+      - 'tests/core-browser-test.py'
+      - 'tests/core-studio-test.py'
+      - '.github/workflows/core-compatibility.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CORE_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps "$CORE_BROWSER"
+      - run: python tests/core-browser-test.py
+      - run: python tests/core-studio-test.py
+        if: success()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-compatibility-${{ matrix.browser }}
+          path: |
+            bench/results/core-browser-${{ matrix.browser }}.json
+            bench/results/core-studio-${{ matrix.browser }}.json
+            bench/results/asset-pack-*-${{ matrix.browser }}.zip

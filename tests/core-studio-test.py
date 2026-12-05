@@ -1,14 +1,17 @@
 """Exercise the actual deployed studio UI; independently inspect ZIP download."""
-import io,json,pathlib,threading,zipfile
+import io,json,pathlib,threading,zipfile,os
 from functools import partial
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright
+engine=os.environ.get('CORE_BROWSER','chromium')
+assert engine in ('chromium','firefox','webkit')
+suffix='' if engine=='chromium' else '-'+engine
 root=pathlib.Path(__file__).resolve().parents[1]
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root/'dist')))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 try:
  with sync_playwright() as p:
-  browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+  browser=getattr(p,engine).launch(headless=True,**({'args':['--no-sandbox']} if engine=='chromium' else {}))
   page=browser.new_page(accept_downloads=True)
   page.add_init_script('Object.defineProperty(window,"showSaveFilePicker",{value:undefined,configurable:true})')
   page.goto(f'http://127.0.0.1:{server.server_port}/core-lab/')
@@ -25,7 +28,7 @@ try:
   assert r['status']=='passed' and r['cleaned'] and len(r['cases'])==5,r
   with page.expect_download() as dl:page.locator('#report').click()
   assert json.loads(pathlib.Path(dl.value.path()).read_text())['status']=='passed'
-  (root/'bench/results/core-studio.json').write_text(json.dumps(r,indent=2))
+  (root/'bench/results'/f'core-studio{suffix}.json').write_text(json.dumps(r,indent=2))
   browser.close()
 finally:server.shutdown()
 print('Studio UI: sample build, independent ZIP extraction, 5 self-test cases and report export passed')

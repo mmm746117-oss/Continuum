@@ -28,3 +28,6 @@ Asset integration / private SDK run 47461283115 passed browser tests, independen
 
 ## Scale checkpoint
 Core Studio UI, 128 MiB scale and SDK package tests passed run 47461638923; provisional regression 47461638780 and Pages deploy 47461638768 passed. 128 MiB took 30977.8 ms for the entire multi-phase test; independent Python digests agreed, one edited chunk, zero repeat kernels, 4198400 peak declared build buffer bytes. Core Studio live at `/Continuum/core-lab/`. Raised shared graph cap to 2048 and added separate 512 MiB synthetic XOR workload (683 chunks, maximum 768 KiB, 8 MiB buffer budget). Pending CI. No original terrain flagship or total process RAM claim; metadata remains bounded but full manifest rewrites remain. Physical Core testing and public licensing/adoption are outstanding.
+
+## Local alpha acceptance
+Defined a bounded completion checklist in `ALPHA_ACCEPTANCE.md`. Added Firefox/WebKit Core and Studio regression workflow, alpha.2 tarball checksum/build metadata and real browser test from the unpacked package. Original M0 HOLD and public-readiness constraints remain. No registry publish, license grant or new physical test performed. 512 MiB result pending at review.

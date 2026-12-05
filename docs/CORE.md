@@ -73,7 +73,7 @@ Select the same source files and paths to recover after interruption. The helper
 ```sh
 npm install --ignore-scripts
 npm run pack:core
-npm install /path/to/Continuum/dist/sdk/continuum-core-experimental-0.1.0-alpha.1.tgz
+npm install /path/to/Continuum/dist/sdk/continuum-core-experimental-0.1.0-alpha.2.tgz
 ```
 
 Package is private and UNLICENSED pending explicit distribution/license choice; this is a local integration artifact, not a registry publication. CI installs the tarball in a clean consumer and checks ESM exports and TypeScript declarations. Browser APIs require a secure supported browser/worker context. Import is safe in Node but actual builds require browser IndexedDB.
@@ -83,3 +83,5 @@ After `npm run build`, serve `dist` and open `/core-lab/`. Select local files (f
 
 ## Larger bounded plans
 The shared plan limit is raised to 2048 nodes (1024 two-node transform chunks). A separate 512 MiB synthetic XOR exercise uses 683 chunks of at most 768 KiB, under a declared 8 MiB buffer budget. CI verifies recovery at node 257, streamed output/source SHA-256 against Python, one-chunk edit, repeat and cleanup. This is not a total-RAM limit or the original terrain flagship. Full manifest rewrites, durable pins and caller-owned Blob backing storage still incur overhead; no unbounded graph claim. CI pending.
+
+The alpha.2 package includes a SHA-256 sidecar and build metadata with the CI source commit. A separate test serves the unpacked tarball to a clean browser and exercises real IndexedDB computation, output export and repeat. Cross-browser CI exercises Firefox and desktop Playwright WebKit separately; strict durability is never silently downgraded. Playwright WebKit is not physical iPad Safari. Check current workflow conclusions before using the package. Use the already deployed Studio's one-tap self-test for the final small physical Core smoke when requested; the 512 MiB test is desktop-only unless separately qualified.

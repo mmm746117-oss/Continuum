@@ -41,6 +41,7 @@ jobs:
       - run: python tests/core-studio-test.py
       - run: python tests/core-scale-test.py
       - run: npm run pack:core && bash tests/core-package-test.sh
+      - run: python tests/core-package-browser-test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -51,4 +52,7 @@ jobs:
             bench/results/core-studio.json
             bench/results/core-scale.json
             bench/results/asset-pack-*.zip
+            bench/results/core-package-browser.json
             dist/sdk/*.tgz
+            dist/sdk/SHA256SUMS
+            dist/sdk/BUILD.json

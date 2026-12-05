@@ -3,9 +3,10 @@ set -euo pipefail
 ROOT="$(pwd)"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
+(cd "$ROOT/dist/sdk" && sha256sum -c SHA256SUMS)
 cd "$TEMP"
 printf '{"private":true,"type":"module"}\n' > package.json
-npm install --offline --ignore-scripts --no-audit --no-fund "$ROOT/dist/sdk/continuum-core-experimental-0.1.0-alpha.1.tgz"
+npm install --offline --ignore-scripts --no-audit --no-fund "$ROOT/dist/sdk/continuum-core-experimental-0.1.0-alpha.2.tgz"
 node --input-type=module -e 'import {Continuum,StreamSHA256,planAssetPack,exportPublished} from "continuum-core-experimental"; if(typeof Continuum!=="function"||typeof planAssetPack!=="function"||typeof exportPublished!=="function"||new StreamSHA256().digestHex()!=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")throw Error("package exports")'
 cat > consumer.ts <<'EOF'
 import {Continuum,planAssetPack,exportPublished,type AssetInput} from 'continuum-core-experimental';
