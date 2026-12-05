@@ -7,7 +7,7 @@ export const GPU_SHADER=`
 struct Params { words:u32, op:u32, mask:u32, padding:u32 };
 @group(0) @binding(0) var<storage,read> a:array<u32>;
 @group(0) @binding(1) var<storage,read> b:array<u32>;
-@group(0) @binding(2) var<storage,read_write> out:array<u32>;
+@group(0) @binding(2) var<storage,read_write> dst:array<u32>;
 @group(0) @binding(3) var<uniform> p:Params;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid:vec3<u32>) {
@@ -15,17 +15,17 @@ fn main(@builtin(global_invocation_id) gid:vec3<u32>) {
  if(i>=p.words){return;}
  let x=a[i];
  switch p.op {
-  case 0u: {out[i]=x;}
-  case 1u: {out[i]=~x;}
-  case 2u: {out[i]=x ^ (p.mask * 0x01010101u);}
-  case 3u: {out[i]=x & 0x01010101u;}
+  case 0u: {dst[i]=x;}
+  case 1u: {dst[i]=~x;}
+  case 2u: {dst[i]=x ^ (p.mask * 0x01010101u);}
+  case 3u: {dst[i]=x & 0x01010101u;}
   case 4u: {
    let y=b[i];
    let lo=((x & 0x00ff00ffu)+(y & 0x00ff00ffu)) & 0x00ff00ffu;
    let hi=(((x >> 8u) & 0x00ff00ffu)+((y >> 8u) & 0x00ff00ffu)) & 0x00ff00ffu;
-   out[i]=lo | (hi << 8u);
+   dst[i]=lo | (hi << 8u);
   }
-  default: {out[i]=0u;}
+  default: {dst[i]=0u;}
  }
 }
 `;
@@ -46,7 +46,7 @@ export class GpuExecutor{
    check(capacity<=device.limits.maxStorageBufferBindingSize&&capacity<=device.limits.maxBufferSize&&Math.ceil(capacity/256)<=device.limits.maxComputeWorkgroupsPerDimension,'GPU limits insufficient');
    const U=globalThis.GPUBufferUsage;
    const make=(size,usage)=>{const b=device.createBuffer({size,usage});buffers.push(b);return b};
-   device.pushErrorScope('validation');
+   device.pushErrorScope('validation');device.pushErrorScope('out-of-memory');
    let pipeline,bind;
    try{
     const a=make(capacity,U.STORAGE|U.COPY_DST),b=make(capacity,U.STORAGE|U.COPY_DST),out=make(capacity,U.STORAGE|U.COPY_SRC),read=make(capacity,U.COPY_DST|U.MAP_READ),params=make(16,U.UNIFORM|U.COPY_DST);
@@ -54,7 +54,7 @@ export class GpuExecutor{
     const info=await module.getCompilationInfo();check(!info.messages.some(m=>m.type==='error'),info.messages.map(m=>m.message).join('; '));
     pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}});
     bind=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[a,b,out,params].map((buffer,binding)=>({binding,resource:{buffer}}))});
-   }finally{const err=await device.popErrorScope();if(err)throw Error('GPU initialization: '+err.message)}
+   }finally{const oom=await device.popErrorScope(),err=await device.popErrorScope();if(oom||err)throw Error('GPU initialization: '+(oom??err).message)}
    return new GpuExecutor(device,buffers,pipeline,bind,maxBytes,capacity,resident);
   }catch(e){for(const b of buffers)b.destroy();device.destroy();throw e}
  }
