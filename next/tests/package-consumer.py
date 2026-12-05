@@ -38,14 +38,15 @@ try:
         report['fileCount']=len(names)
         report['candidateCommit']=os.environ.get('GITHUB_SHA')
         report['exactCandidate']=bool(candidate)
-        assert {'package.json','sdk.mjs','native-sdk.mjs','browser-sdk.mjs','paged-graph.mjs','opfs-worker.mjs','cli.mjs','remote-worker-cli.mjs'}<=names
-        assert all('/' not in n and (n.endswith('.mjs') or n in {'README.md','package.json'}) for n in names),names
+        assert {'package.json','sdk.mjs','native-sdk.mjs','browser-sdk.mjs','paged-graph.mjs','opfs-worker.mjs','cli.mjs','remote-worker-cli.mjs','sdk.d.mts','native-sdk.d.mts','browser-sdk.d.mts'}<=names
+        assert all('/' not in n and (n.endswith(('.mjs','.d.mts')) or n in {'README.md','package.json'}) for n in names),names
         (d/'package.json').write_text(json.dumps({'name':'private-consumer','version':'1.0.0','private':True,'type':'module'}))
         run([NPM,'install','--offline','--ignore-scripts','--no-audit','--no-fund',tar],d)
         pkg=d/'node_modules/continuum-next-experimental'
         manifest=json.loads((pkg/'package.json').read_text())
         assert manifest['private'] is True and manifest['license']=='UNLICENSED'
-        assert manifest['exports']=={'.':'./sdk.mjs','./native':'./native-sdk.mjs','./browser':'./browser-sdk.mjs'}
+        assert manifest['exports']=={k:{'types':v.replace('.mjs','.d.mts'),'import':v,'default':v} for k,v in {'.':'./sdk.mjs','./native':'./native-sdk.mjs','./browser':'./browser-sdk.mjs'}.items()}
+        assert manifest['types']=='./sdk.d.mts'
         for target in manifest['bin'].values():assert (pkg/target).is_file()
         check('Private tarball installed offline; exports, workers and CLI files present')
         if not ENGINE:
