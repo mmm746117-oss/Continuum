@@ -73,7 +73,13 @@ export async function pagedSuite(store){
   const r=await g.buildPaged(p,{...parallel,onProgress:x=>cuts.push(x.committed)});
   check(r.batches===2&&r.maxConcurrent===2&&cuts.join()==='2,4'&&r.peakManagedBytes<=parallel.budgetBytes,JSON.stringify(r));
   let n=0;await g.visitPublished(parallel.budgetBytes,(_,b)=>{check(b[0]===6);b[0]=99;n++});check(n===2);
-  const warm=await g.buildPaged(p,{...parallel,concurrency:1});check(warm.identity===r.identity&&warm.generation===r.generation&&warm.verifiedObjects===4&&!warm.published);
+  const warm=await g.buildPaged(p,{...parallel,concurrency:1,verifyWindow:8});check(warm.identity===r.identity&&warm.generation===r.generation&&warm.verifiedObjects===4&&!warm.published);
+  check(warm.verificationBatches===1&&warm.verifiedPayloadReads===2,'window must hash distinct payloads only');
+  const serial=await g.buildPaged(p,{...parallel,concurrency:1,verifyWindow:1});
+  check(serial.verificationBatches===4&&serial.verifiedPayloadReads===4&&serial.identity===warm.identity);
+  const state=await g.inspect(),ek='entry:'+state.root.generation+':3',old=await store.read(ek);
+  await store.atomic([ek],t=>t.put(ek,{...old,action:'0'.repeat(64)}));
+  try{await reject(()=>g.buildPaged(p,{...parallel,verifyWindow:8}),/entry identity mismatch/)}finally{await store.atomic([ek],t=>t.put(ek,old))}
   return {metrics:r,cuts};
  });
  await run('Failed parallel callbacks drain and leave frontier unchanged',async()=>{
