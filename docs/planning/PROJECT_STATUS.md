@@ -143,3 +143,6 @@ E1 CI 47437152936 and original regression 47437152828 passed. Added chunked immu
 
 ## E2 asset pack / E3 local SDK
 E2 first suite 47460956417 passed (18 checks plus metrics); original regression 47460956314 passed. 32 MiB+17 bytes/65 chunks, 2101248 scan and 4198400 build reservation peaks, one changed chunk and zero repeat compute, worker termination recovery. Added standard deterministic stored ZIP32 asset pack helper, independent Python ZIP validation, interrupted edit reuse test, private unlicensed alpha tarball with ESM/declarations and clean consumer check. CI pending. Original reference remains untouched; no actual NovelForge modification, registry publication, or flagship claim.
+
+## Core Studio and scale
+Asset ZIP/local SDK CI 47461283115 passed, original regression 47461283110 passed. Added browser-based Core Studio with actual file selection, worker builds, persistent resume, cancel, inspect, discard, reclaim, export and one-tap isolated five-case self-test; added UI regression with independent ZIP extraction, and separate 128 MiB/256 chunk transform CI with Python stream digests. Deployment gated on UI regression. CI pending; no manual test required; no new native app or public SDK release.

@@ -28,6 +28,7 @@ jobs:
       - run: python tests/protocol-browser-test.py
       - run: python tests/protocol-guided-test.py
       - run: python tests/protocol-batch-test.py
+      - run: python tests/core-studio-test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -36,6 +37,7 @@ jobs:
             bench/results/protocol-browser.json
             bench/results/protocol-guided.json
             bench/results/protocol-batch.json
+            bench/results/core-studio.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

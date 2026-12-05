@@ -77,3 +77,6 @@ npm install /path/to/Continuum/dist/sdk/continuum-core-experimental-0.1.0-alpha.
 ```
 
 Package is private and UNLICENSED pending explicit distribution/license choice; this is a local integration artifact, not a registry publication. CI installs the tarball in a clean consumer and checks ESM exports and TypeScript declarations. Browser APIs require a secure supported browser/worker context. Import is safe in Node but actual builds require browser IndexedDB.
+
+## Core Studio browser demo
+After `npm run build`, serve `dist` and open `/core-lab/`. Select local files (flat filenames) or Load example assets, then Build / resume. Re-select identical files after relaunch. Cancel is cooperative; discard pending requires confirmation. Export published ZIP uses a direct writable file when the browser supports its picker, otherwise a capped 32 MiB Blob download. The latter is not inside the declared buffer budget. Run self-test uses a distinct isolated database and actually terminates a worker at a committed frontier; it preserves project data and exports a five-case report. Browser-only UI; no guarantee of WK native export or offline installation. The scale harness runs separately in CI: 128 MiB, 256 chunks, cancellation after 129 nodes, resume, one-chunk edit, repeat, cleanup, and independent Python source/output digest comparisons. Not original terrain flagship.
