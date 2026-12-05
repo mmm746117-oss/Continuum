@@ -5,7 +5,8 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 TARBALL=pathlib.Path(os.environ['CONTINUUM_CANDIDATE_TARBALL']).resolve(strict=True)
 EXPECTED='3d30b3521ab0862891925fb7e4529f0f72fd989799c2d9ccf069424a4fb801b6'
 assert hashlib.sha256(TARBALL.read_bytes()).hexdigest()==EXPECTED
-REPORT=ROOT/'next/results/real-asset-bundle.json'
+SCALE=os.environ.get('CONTINUUM_ASSET_SCALE')=='1'
+REPORT=ROOT/'next/results'/('scaled-asset-bundle.json' if SCALE else 'real-asset-bundle.json')
 REPORT.parent.mkdir(parents=True,exist_ok=True)
 report={'pass':False,'candidateSha256':EXPECTED,'candidateCommit':'d29ec919e932cb02e3bb90a12a6a1b89a7b207ad','sourceCommit':os.environ.get('GITHUB_SHA'),'workload':'actual npm run build dist directory; staged one-file edit and rename','phases':[]}
 def run(args,cwd,status=0):
@@ -32,6 +33,14 @@ try:
         run([shutil.which('npm'),'install','--offline','--ignore-scripts','--no-audit','--no-fund',TARBALL],work)
         shutil.copy2(ROOT/'examples/asset-bundle/pack-directory.mjs',work/'pack-directory.mjs')
         shutil.copytree(ROOT/'dist',work/'dist')
+        if SCALE:
+            # Real compiled site plus deterministic generated binary asset tree.
+            # 128 distinct 256 KiB files, stable localized edit and rename.
+            asset_dir=work/'dist'/'zz-generated-assets'
+            asset_dir.mkdir()
+            for i in range(128):
+                (asset_dir/f'asset-{i:03d}.bin').write_bytes(hashlib.shake_256(f'asset-{i}'.encode()).digest(256*1024))
+            report['workload']='compiled website plus 128 generated 256 KiB binary assets; localized byte edit and same-length rename'
         original=inventory(work/'dist')
         assert len(original)>=5 and any(k.endswith('.js') for k in original)
         report['inputFiles']=len(original);report['inputBytes']=sum(map(len,original.values()))
@@ -58,10 +67,17 @@ try:
             for name in sorted(original):z.writestr(name,original[name])
         report['directZipMs']=(time.perf_counter()-start)*1000
         verify(work/'direct.zip',original)
-        edit=max((n for n in original if n.endswith('.js')),key=lambda n:len(original[n]))
-        with (work/'dist'/edit).open('ab') as f:f.write(b'\n/* integration edit */\n')
-        rename=next(n for n in sorted(original) if n!=edit and n.endswith('.html'))
-        moved=rename+'.saved'
+        if SCALE:
+            edit='zz-generated-assets/asset-064.bin'
+            with (work/'dist'/edit).open('r+b') as f:
+                f.seek(12345);b=f.read(1);f.seek(12345);f.write(bytes([b[0]^1]))
+            rename='zz-generated-assets/asset-096.bin'
+            moved='zz-generated-assets/asset-096.dat'
+        else:
+            edit=max((n for n in original if n.endswith('.js')),key=lambda n:len(original[n]))
+            with (work/'dist'/edit).open('ab') as f:f.write(b'\n/* integration edit */\n')
+            rename=next(n for n in sorted(original) if n!=edit and n.endswith('.html'))
+            moved=rename+'.saved'
         assert moved not in original
         (work/'dist'/rename).rename(work/'dist'/moved)
         changed=inventory(work/'dist')
@@ -74,6 +90,9 @@ try:
         resume=pack('resumed',changed)
         assert resume['build']['published'] and resume['build']['initial']==paused['committed'] and resume['build']['reused']>0
         assert resume['receipt']['sha256']!=cold['receipt']['sha256']
+        if SCALE:
+            assert resume['build']['staged']<=8,resume['build']
+            assert resume['build']['reused']>=resume['build']['total']-paused['committed']-8,resume['build']
         warm2=pack('warm-edit',changed)
         assert not warm2['build']['published'] and warm2['build']['staged']==0
         assert warm2['receipt']['sha256']==resume['receipt']['sha256']
