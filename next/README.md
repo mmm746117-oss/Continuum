@@ -1,6 +1,6 @@
 # Continuum Next — developer SDK
 
-**0.2.0-alpha.2 — hardened private release candidate.** ESM JavaScript with TypeScript declarations, no required third-party runtime dependencies. Public production distribution is not yet authorized; the package remains private and UNLICENSED. The previous qualified alpha.1 artifact is preserved.
+**0.2.0-alpha.3 — competitive improvement candidate, pending qualification.** ESM JavaScript with TypeScript declarations, no required third-party runtime dependencies. Public production distribution is not yet authorized; the package remains private and UNLICENSED. The previous qualified alpha.1 and alpha.2 artifacts are preserved.
 
 Continuum provides persistent content-addressed execution of deterministic binary dependency graphs. It reuses unchanged work, durably checkpoints progress, verifies stored payloads, and preserves a prior publication until a new generation succeeds. It is not a general compiler, distributed untrusted execution sandbox, or automatic replacement for every build/cache tool.
 
