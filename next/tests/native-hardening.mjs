@@ -6,7 +6,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {serialize} from 'node:v8';
 import {randomBytes} from 'node:crypto';
 import {connect} from 'node:net';
-import {SQLiteStore,NextEngine,RemoteExecutor} from '../native-sdk.mjs';
+import {SQLiteStore,NextEngine,RemoteExecutor,buildAndExportGraph,exportFile} from '../native-sdk.mjs';
 import {startRemoteWorker} from '../remote-worker.mjs';
 import {readBounded,FRAME_TYPE} from '../remote-protocol.mjs';
 import {sample} from './contracts.mjs';
@@ -35,6 +35,22 @@ try{
    const warm=await new NextEngine(s,'legacy').build(await sample(),{budgetBytes:65536});assert(!warm.published&&warm.reused===5);
   }finally{s.close()}
   await assert.rejects(()=>SQLiteStore.open(':memory:',{groupedReads:'yes'}),/invalid SQLite options/);
+  const graphStore=await SQLiteStore.open(join(dir,'delivery.sqlite'));
+  try{
+   const e=new NextEngine(graphStore,'delivery'),plan=await sample(),opts={budgetBytes:65536};
+   const occupied=join(dir,'occupied-graph.bin');await writeFile(occupied,Uint8Array.of(99));
+   await assert.rejects(()=>buildAndExportGraph(e,plan,occupied,opts),/output already exists/);
+   assert.equal((await e.inspect()).root,null);assert.equal((await e.inspect()).pending,null);
+   assert.deepEqual(await readFile(occupied),Buffer.from([99]));
+   const first=join(dir,'cold-graph.bin'),second=join(dir,'warm-graph.bin');
+   const cold=await buildAndExportGraph(e,plan,first,opts),warm=await buildAndExportGraph(e,plan,second,opts);
+   assert(cold.build.published&&!cold.receipt.fused&&!warm.build.published&&warm.receipt.fused);
+   assert.equal(cold.receipt.sha256,warm.receipt.sha256);assert.deepEqual(await readFile(first),await readFile(second));
+   const wrong=join(dir,'wrong-graph.bin');
+   await assert.rejects(()=>exportFile(e,wrong,{...opts,expectedIdentity:'0'.repeat(64)}),/published identity changed/);
+   await assert.rejects(()=>readFile(wrong),{code:'ENOENT'});
+   assert.equal((await graphStore.scanKeys('pin:')).length,0);
+  }finally{graphStore.close()}
  });
  await run('Fragmented remote frames stay bounded and reject oversized input',async()=>{
   async function* chunks(n){for(let i=0;i<n;i++)yield Uint8Array.of(i&255)}
