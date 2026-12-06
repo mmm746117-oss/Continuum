@@ -1,0 +1,84 @@
+name: Continuum strict browser verification budget comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [continuum-next]
+    paths:
+      - '.github/workflows/next-browser-budget.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NEXT_TERRAIN_STORAGE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts && npm run build
+      - run: python bench/protocol_oracle.py && cp bench/results/protocol-oracle.json dist/protocol/oracle.json
+      - run: npm pack ./next --pack-destination bench/competitors
+      - working-directory: bench/competitors
+        run: |
+          npm install --save-exact @coji/durably@0.17.0 kysely@0.29.9 sqlocal@0.18.0 vite@6.4.6 zod@4.6.7
+          npm install --offline --ignore-scripts --no-audit --no-fund ./continuum-next-experimental-0.2.0-alpha.2.tgz
+      - name: Configure matched budget experiment using installed SDK
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('bench/competitors/next-protocol.mjs')
+          s=p.read_text()
+          start=s.index("import {NextEngine,digest}")
+          end=s.index("import {source,outputs",start)
+          s=s[:start]+"import {NextEngine,digest,PagedGraphEngine,OpfsStore,BrowserStore} from 'continuum-next-experimental/browser';\n"+s[end:]
+          assert "budget=8*1048576" in s
+          s=s.replace("budget=8*1048576","budget=Number(new URLSearchParams(location.search).get('budgetMiB')??8)*1048576")
+          p.write_text(s)
+          p=Path('bench/competitors/next-durably-test.py')
+          s=p.read_text()
+          start=s.index('backend_arms=')
+          end=s.index('\n',start)
+          s=s[:start]+"backend_arms={'next-opfs-8':'opfs','next-opfs-16':'opfs','next-opfs-32':'opfs'}\nbudgets={'next-opfs-8':8,'next-opfs-16':16,'next-opfs-32':32}"+s[end:]
+          anchor="        if kind.endswith('-overlap'):url+='&overlap=1'"
+          assert anchor in s
+          s=s.replace(anchor,anchor+"\n        if kind in budgets:url+='&budgetMiB='+str(budgets[kind])")
+          assert "assert n['peakManagedBytes']<=8388608,n" in s
+          s=s.replace("assert n['peakManagedBytes']<=8388608,n","assert n['peakManagedBytes']<=budgets.get(kind,8)*1048576,n")
+          s=s.replace("'peakManagedBytes':n['peakManagedBytes'],","'budgetMiB':budgets.get(kind,8),'peakManagedBytes':n['peakManagedBytes'],")
+          p.write_text(s)
+          PY
+      - run: pip install playwright==1.57.0 && python -m playwright install --with-deps chromium
+      - working-directory: bench/competitors
+        run: |
+          npm run dev -- --force > budget-vite.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          python next-durably-test.py
+      - name: Record different memory ceilings explicitly
+        run: |
+          python - <<'PY'
+          import json, pathlib, hashlib, os
+          p=pathlib.Path('next/results/durably-storage.json')
+          d=json.loads(p.read_text())
+          assert d['pass'] and len(d['trials'])==50
+          d['scope']='Five rotated cold/warm trials per arm, current installed development SDK, strict OPFS verification at 8/16/32 MiB managed budgets, IDB and Durably 8 MiB reference arms, independent output byte oracle. Different memory budgets are explicitly not equivalent-memory comparisons.'
+          d['commit']=os.environ['GITHUB_SHA']
+          d['tarballSha256']=hashlib.sha256(next(pathlib.Path('bench/competitors').glob('continuum-next-experimental-*.tgz')).read_bytes()).hexdigest()
+          assert all(r['peakManagedBytes']<=r['budgetMiB']*1048576 for r in d['trials'])
+          p.write_text(json.dumps(d,indent=2)+'\n')
+          print('BUDGET SUMMARY',json.dumps(d['summary']))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-browser-budget-evidence
+          path: |
+            next/results/durably-storage.json
+            bench/competitors/budget-vite.log
+            bench/competitors/package-lock.json
