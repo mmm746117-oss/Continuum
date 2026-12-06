@@ -39,3 +39,6 @@ Highlights: TypeScript declarations for core/native/browser entry points; SQLite
 Evidence: six native/browser environments, strict TypeScript resolution, exact-package verification, native storage/network/CLI regression and real/mixed asset consumer tests. Prior workload-specific tests reached 2 GiB native input and one million indexed nodes. These results do not imply whole-process RAM limits, fastest performance, physical-device certification or tolerance of hostile caches, arbitrary internet clients, storage eviction or sudden power loss.
 
 Experimental API; back up caches before upgrading; do not mix client versions. Public distribution terms and final public package identity are pending owner approval.
+
+## Competitive improvements after alpha.2
+The alpha.2 baseline above remains the last frozen qualified package until the new [alpha.3 exact candidate gate](https://github.com/mmm746117-oss/Continuum/actions/runs/47589344087) succeeds. Alpha.3 adds guarded output retrieval, full resident action-record validation, opt-in native metadata hashing, one-call graph delivery and native atomic graph-to-file export. Comparative evidence and limitations are in NEXT_RELEASE_GATE.md. Do not publish or advertise alpha.3 as qualified while the gate is pending. No licensing or public distribution approval has been recorded.
