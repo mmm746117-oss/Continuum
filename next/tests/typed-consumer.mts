@@ -1,5 +1,5 @@
 import {NextEngine,digest,planChunks,buildFile,createImmutableSource,kernelNode,collectGarbage,AdaptiveExecutor,WasmExecutor,planAssetPack,PagedGraphEngine,StreamEngine,writePublished,buildAndWriteGraph,type GraphPlan,type PagedProvider,type Store,type Executor,type Entry,type StreamResult} from 'continuum-next-experimental';
-import {SQLiteStore,nativePool,openFileSource,exportFile,buildAndExportStream,RemoteExecutor,startRemoteWorker} from 'continuum-next-experimental/native';
+import {SQLiteStore,nativePool,openFileSource,exportFile,buildAndExportStream,buildAndExportGraph,RemoteExecutor,startRemoteWorker} from 'continuum-next-experimental/native';
 import {BrowserStore,BlobBrowserStore,OpfsStore,browserPool,GpuExecutor,opfsCapabilities,browserStoreLocator,openBrowserStore,recommendStorage,calibrateBrowserStorage} from 'continuum-next-experimental/browser';
 async function core(store:Store){
  const source=createImmutableSource([new Uint8Array([1,2,3])]);
@@ -35,6 +35,7 @@ async function native(){
  const source=await openFileSource('input.bin'),engine=new StreamEngine(store,'file');
  await buildAndExportStream(engine,source,'new.bin',{pool:exec});
  await exportFile(engine,'other.bin',{expectedGeneration:'g'});
+ await buildAndExportGraph(engine,await planChunks(source),'graph.bin',{concurrency:4});
  const worker=await startRemoteWorker({token:'example',deadlineMs:1000});
  const remote=new RemoteExecutor({endpoints:[worker.url],token:'example'});
  await remote.close();await worker.close();await source.close();await pool.close();store.close();
