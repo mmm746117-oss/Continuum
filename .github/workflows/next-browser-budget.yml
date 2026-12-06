@@ -27,7 +27,7 @@ jobs:
       - working-directory: bench/competitors
         run: |
           npm install --save-exact @coji/durably@0.17.0 kysely@0.29.9 sqlocal@0.18.0 vite@6.4.6 zod@4.6.7
-          npm install --offline --ignore-scripts --no-audit --no-fund ./continuum-next-experimental-0.2.0-alpha.2.tgz
+          npm install --offline --ignore-scripts --no-audit --no-fund ./continuum-next-experimental-*.tgz
       - name: Configure matched budget experiment using installed SDK
         shell: bash
         run: |
