@@ -1,5 +1,5 @@
 export * from './sdk.mjs';
-import type {Store,WorkerExecutor,ByteSource,NextEngine,StreamEngine,StreamOptions,StreamResult,WriteOptions,WriteReceipt,KernelName,KernelParams,Executor,Root} from './sdk.mjs';
+import type {Store,WorkerExecutor,ByteSource,NextEngine,StreamEngine,StreamOptions,StreamResult,WriteOptions,WriteReceipt,KernelName,KernelParams,Executor,Root,GraphPlan,GraphResult,BuildOptions} from './sdk.mjs';
 export interface SQLiteStore extends Store {}
 export class SQLiteStore {
  constructor(path:string,options?:{groupedReads?:boolean;nativeMetadataHash?:boolean});
@@ -21,3 +21,5 @@ export class RemoteExecutor implements Executor {
  close():Promise<void>;
 }
 export function startRemoteWorker(options:{token:string;port?:number;maxBytes?:number;concurrency?:number;deadlineMs?:number;maxConnections?:number}):Promise<{url:string;stats():{active:number;completed:number;timedOut:number;connections:number;maxConnections:number;deadlineMs:number};close():Promise<void>}>;
+
+export function buildAndExportGraph(engine:NextEngine,plan:GraphPlan,destination:string,options?:Omit<BuildOptions,'onVerifiedOutput'>&{batchSize?:number}):Promise<{build:GraphResult;receipt:(FileReceipt&{fused:false})|(Root&{bytes:number;chunks:number;peakManagedBytes:number;fused:true;sha256:string;path:string})}>;
