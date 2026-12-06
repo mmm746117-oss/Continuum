@@ -51,8 +51,9 @@ try:
         check('Private tarball installed offline; exports, workers and CLI files present')
         if not ENGINE:
             (d/'consumer.mjs').write_text("""import assert from 'node:assert/strict';
-import {PagedGraphEngine,digest} from 'continuum-next-experimental';
-import {SQLiteStore,nativePool} from 'continuum-next-experimental/native';
+import {PagedGraphEngine,NextEngine,digest,buildAndWriteGraph} from 'continuum-next-experimental';
+import {SQLiteStore,nativePool,buildAndExportGraph} from 'continuum-next-experimental/native';
+import {readFile} from 'node:fs/promises';
 const store=await SQLiteStore.open('consumer.sqlite'),pool=nativePool(2);
 try {
  const input=Uint8Array.of(1,2,3,4),sha256=await digest(input);
@@ -61,10 +62,19 @@ try {
  const r=await e.buildPaged(p,{budgetBytes:262144});assert(r.published);
  await e.visitPublished(262144,(_,b)=>assert.deepEqual(b,Uint8Array.from(input,x=>x^165)));
  const w=await e.buildPaged(p,{budgetBytes:262144});assert(!w.published&&w.computed===0&&w.verifiedObjects===2);
+ const graph={nodes:[{...p.node(0),id:'input'},{...p.node(1),id:'output',deps:['input']}],outputs:['output']};
+ const resident=new NextEngine(store,'delivery'),options={budgetBytes:262144};
+ const cold=await buildAndExportGraph(resident,graph,'graph-cold.bin',options),warm=await buildAndExportGraph(resident,graph,'graph-warm.bin',options);
+ assert(cold.build.published&&!cold.receipt.fused&&!warm.build.published&&warm.receipt.fused);
+ assert.equal(cold.receipt.sha256,warm.receipt.sha256);assert.deepEqual(await readFile('graph-warm.bin'),Buffer.from(input.map(x=>x^165)));
+ await assert.rejects(()=>buildAndExportGraph(resident,graph,'graph-warm.bin',options),{code:'EEXIST'});
+ let calls=0;
+ const delivery=await buildAndWriteGraph(resident,graph,b=>{assert.deepEqual(b,input.map(x=>x^165));calls++},options);
+ assert(delivery.receipt.fused&&calls===1);
 }finally{await pool.close();store.close()}
 """)
             run(['node','consumer.mjs'],d)
-            check('Installed SDK indexed graph and packaged native worker')
+            check('Installed SDK indexed graph, packaged native worker and atomic resident graph delivery')
             data=hashlib.shake_256(b'clean consumer').digest(128*1024)
             expected=bytes(x^165 for x in data)
             (d/'input.bin').write_bytes(data)
@@ -92,7 +102,7 @@ try {
         else:
             from playwright.sync_api import sync_playwright
             (d/'index.html').write_text("""<!doctype html><meta charset="utf-8"><script type="module">
-import {BrowserStore,browserPool,PagedGraphEngine,digest} from './node_modules/continuum-next-experimental/browser-sdk.mjs';
+import {BrowserStore,browserPool,PagedGraphEngine,NextEngine,digest,buildAndWriteGraph} from './node_modules/continuum-next-experimental/browser-sdk.mjs';
 let store,pool;try{
  store=await BrowserStore.open('package-'+crypto.randomUUID());pool=browserPool(2);
  const input=Uint8Array.of(1,2,3,4),sha256=await digest(input);
@@ -101,6 +111,11 @@ let store,pool;try{
  if(!r.published)throw Error('cold publication missing');
  let seen=0;await e.visitPublished(262144,(_,b)=>{if(b.length!==4||!b.every((v,i)=>v===(input[i]^165)))throw Error('oracle mismatch');seen++});
  const w=await e.buildPaged(p,{budgetBytes:262144});if(seen!==1||w.published||w.computed!==0||w.verifiedObjects!==2)throw Error('warm mismatch');
+ const graph={nodes:[{...p.node(0),id:'input'},{...p.node(1),id:'output',deps:['input']}],outputs:['output']};
+ const resident=new NextEngine(store,'delivery'),options={budgetBytes:262144};let deliveries=0;
+ const sink=b=>{if(b.length!==4||!b.every((v,i)=>v===(input[i]^165)))throw Error('delivery oracle mismatch');deliveries++};
+ const first=await buildAndWriteGraph(resident,graph,sink,options),second=await buildAndWriteGraph(resident,graph,sink,options);
+ if(!first.build.published||first.receipt.fused||second.build.published||!second.receipt.fused||deliveries!==2)throw Error('resident delivery mismatch');
  window.result={pass:true};
 }catch(e){window.result={pass:false,error:String(e),stack:e.stack}}finally{await pool?.close();store?.close()}
 </script>""")
@@ -115,7 +130,7 @@ let store,pool;try{
                     r=page.evaluate('window.result');assert r['pass'],r
                     browser.close()
             finally:server.shutdown();server.server_close()
-            check('Installed browser SDK, packaged module worker and verified indexed graph')
+            check('Installed browser SDK, packaged module worker, indexed graph and fused resident delivery')
         report['pass']=True
 except Exception as e:
     report['error']=repr(e);raise
