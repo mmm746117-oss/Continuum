@@ -76,3 +76,19 @@ Plans, callbacks, storage adapters, local cache directories, module bytes and ex
 Node native qualification covers Linux, Windows, macOS; browser CI covers Chromium, Firefox and WebKit, not physical iPad hardware. Prior scale evidence includes 2 GiB native file and one-million-node indexed graph, with workload-specific cooperative budgets. Earlier competitor comparisons are not universal performance guarantees. Durably was faster on strict unchanged benchmark comparisons. No physical power-loss certification, quota guarantees, malicious cache tolerance, production SLA or public license. Report reproducible issues with version, platform, minimal plan, redacted logs and expected vs actual output; do not include secrets or private source bytes.
 
 Repository documentation: [API and historical architecture contract](https://github.com/mmm746117-oss/Continuum/blob/continuum-next/docs/planning/NEXT_CONTRACT.md), [release qualification evidence](https://github.com/mmm746117-oss/Continuum/blob/continuum-next/docs/planning/NEXT_RELEASE_GATE.md), [real asset bundle example](https://github.com/mmm746117-oss/Continuum/tree/continuum-next/examples/asset-bundle). Candidate status must be verified against its exact commit and tarball digest. [Candidate workflow](https://github.com/mmm746117-oss/Continuum/actions/workflows/next-candidate.yml).
+
+## Integration and performance tuning (development revision)
+
+For Vite 6 development mode, prevent dependency prebundling from relocating the SDK's relative module-worker URLs:
+
+```js
+export default {
+  optimizeDeps: { exclude: ['continuum-next-experimental', 'continuum-next-experimental/browser'] }
+};
+```
+
+This configuration passed the installed alpha.2 Chromium benchmark; other bundlers and production bundling configurations require separate qualification.
+
+The development SDK adds `buildAndWriteGraph(engine, plan, sink, options)` (stage external sink until success) and `buildAndExportGraph(engine, plan, newFilePath, options)` (native staged no-clobber export). These additions are not in the frozen alpha.2 tarball. The latter is undergoing qualification. Known published outputs can be read with `writePublished` and expected generation/identity guards instead of re-running a build; output-only retrieval verifies output bytes, not all non-output cache objects.
+
+For workloads with many ready independent nodes, try `SQLiteStore.open(path,{nativeMetadataHash:true})` and `engine.build(plan,{concurrency:8,budgetBytes:32*1048576})`. The development texture benchmark showed 5.5–15.7% lower cold wall time versus portable concurrency 1 across three native OS, not versus the SDK's default concurrency 4. Larger batches trade managed memory and checkpoint replay granularity for fewer transactions. WAL/FULL and SHA-256 verification remain unchanged. Keep defaults unless matched workload evidence justifies a change. See [benchmark](https://github.com/mmm746117-oss/Continuum/actions/runs/47580231928).
