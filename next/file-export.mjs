@@ -9,7 +9,7 @@ async function atomicOutput(destination,options,produce){
  const target=resolve(destination),temp=join(dirname(target),'.'+basename(target)+'.continuum-'+randomUUID()+'.tmp');
  // Preflight occupied destinations before a build can mutate the cache.
  // The final hard link remains the no-clobber race fence.
- try{await lstat(target);throw Error('output already exists: '+target)}catch(e){if(e.code!=='ENOENT')throw e}
+ try{await lstat(target);throw Object.assign(Error('output already exists: '+target),{code:'EEXIST'})}catch(e){if(e.code!=='ENOENT')throw e}
  const hash=createHash('sha256');let handle,created=false;
  try{
   handle=await open(temp,'wx',0o600);created=true;
