@@ -1,4 +1,4 @@
-name: Continuum Next hardened private candidate qualification
+name: Continuum Next alpha.3 competitive candidate qualification
 on:
   workflow_dispatch:
   push:
@@ -20,6 +20,7 @@ jobs:
       - id: pack
         shell: bash
         run: |
+          node --input-type=module -e "import {readFileSync} from 'node:fs';const p=JSON.parse(readFileSync('next/package.json'));if(p.version!=='0.2.0-alpha.3'||p.private!==true||p.license!=='UNLICENSED')throw Error('unexpected candidate configuration')"
           mkdir candidate
           npm pack ./next --pack-destination candidate --json > candidate/pack.json
           mv candidate/*.tgz candidate/continuum-next.tgz
@@ -175,7 +176,7 @@ jobs:
           for f in assets:
               r=json.loads(f.read_text())
               assert r['pass'] and r['candidateSha256']==sha and r['candidateCommit']==os.environ['GITHUB_SHA'],f
-          (p/'QUALIFICATION.json').write_text(json.dumps({'pass':True,'commit':os.environ['GITHUB_SHA'],'runId':os.environ['GITHUB_RUN_ID'],'sha256':sha,'exactPackageConsumers':6,'coreAndIndexedRegression':'six environments passed','nativeHardening':'three environments passed','realAssetConsumers':6,'strictTypes':'NodeNext and Bundler passed','scope':'hardened private candidate only; not public release, physical-device or power-loss certification'},indent=2))
+          (p/'QUALIFICATION.json').write_text(json.dumps({'pass':True,'commit':os.environ['GITHUB_SHA'],'runId':os.environ['GITHUB_RUN_ID'],'sha256':sha,'exactPackageConsumers':6,'coreAndIndexedRegression':'six environments passed','nativeHardening':'three environments passed','realAssetConsumers':6,'strictTypes':'NodeNext and Bundler passed','version':'0.2.0-alpha.3','scope':'competitive improvement private candidate only; not public release, physical-device or power-loss certification'},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         with:
